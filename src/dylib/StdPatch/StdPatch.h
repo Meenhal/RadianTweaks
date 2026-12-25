@@ -1,0 +1,77 @@
+// Everything a tweak uses. A tweak is one RT_PATCH in its own folder in Patches.
+#import <AppKit/AppKit.h>
+#import <QuartzCore/QuartzCore.h>
+#import "StdPatch/Radian.h"
+
+#pragma mark Tweaks
+
+typedef struct RTPatch RTPatch;
+struct RTPatch {
+    __unsafe_unretained NSString *key;      // saved in people's settings, so never rename it
+    int order;                              // where it's listed; the first tweak of a section places the section
+    __unsafe_unretained NSString *title, *detail, *section;
+    const char *const *classes;             // what it needs from Radian. Without them it's off and unavailable.
+    const char *hides;                      // a view class to make invisible and unclickable. Its space stays.
+    void (*install)(void);                  // adds hooks, once, the first time the tweak is on
+    void (*apply)(RTPatch *patch);          // makes open windows match patch->on
+    NSString *(*verify)(RTPatch *patch);    // nil if Radian's views match patch->on, else what's wrong
+    BOOL on, unavailable;
+};
+
+#define RTClasses(...) ((const char *const []){__VA_ARGS__, NULL})
+
+/// Defines and registers a tweak: RT_PATCH(HideFoo) { .key = @"hideFoo", ... };
+#define RT_PATCH(name)                                                                             \
+    static RTPatch name;                                                                           \
+    __attribute__((used, section("__DATA,__rtpatches"))) static RTPatch *const name##Entry = &name; \
+    static RTPatch name =
+
+extern RTPatch **RTPatches;
+extern NSInteger RTPatchCount;
+void RTLoadPatches(void);
+void RTInstallPatches(void);
+
+/// The saved switch. patch->on is what's applied, which also depends on pausing and safe mode.
+BOOL RTSavedOn(RTPatch *patch);
+void RTSavePatch(RTPatch *patch, BOOL on);
+/// Makes every tweak match its saved switch, pausing and safe mode.
+void RTApplySaved(void);
+/// Turns a tweak on or off without saving it. For tests.
+void RTSetPatch(RTPatch *patch, BOOL on);
+
+/// Posted on the main thread when a switch, pausing, safe mode or an update changes.
+extern NSNotificationName const RTStateChanged;
+void RTPostStateChanged(void);
+
+/// Writes the list of tweaks for the radiantweaks command.
+BOOL RTWriteManifest(NSString *path);
+
+#pragma mark State
+
+/// Shared with the radiantweaks command. Changes from either side apply straight away.
+NSUserDefaults *RTDefaults(void);
+BOOL RTPaused(void);
+void RTSetPaused(BOOL paused);
+
+/// A file in RadianTweaks' folder, the one the add-on itself is in.
+NSString *RTSupport(NSString *name);
+
+#pragma mark Radian
+
+void RTLog(NSString *format, ...) NS_FORMAT_FUNCTION(1, 2);
+
+/// Finds one of Radian's classes by its Swift name, private ones included.
+Class RTClass(const char *name);
+
+/// Replaces a method on this class only. Returns the original, or NULL if Radian no longer has it.
+IMP RTHook(const char *className, SEL selector, IMP replacement);
+
+/// Reads a Swift property. Nil or NO if it's gone, or doesn't hold an object.
+id RTObject(id object, const char *property);
+BOOL RTBool(id object, const char *property);
+
+/// Every view of a class, in all windows.
+NSArray<NSView *> *RTViews(const char *className);
+
+/// Part of the Swift runtime. Values.swift uses it to look up a property's type.
+const void *swift_getTypeByMangledNameInContext(const void *name, size_t length, const void *context, const void *arguments);

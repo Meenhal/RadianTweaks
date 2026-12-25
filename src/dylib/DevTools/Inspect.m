@@ -3,44 +3,8 @@
 //   RT_LIGHT  set for light mode
 //   RT_STEPS  names to press in order, separated by "|". key:up and key:down press an arrow key.
 //             window:close closes Settings, which then opens again. appearance switches light and dark.
-#import "Core/RT.h"
-
-static NSString *Color(CGColorRef color) {
-    NSColor *c = color ? [[NSColor colorWithCGColor:color] colorUsingColorSpace:NSColorSpace.sRGBColorSpace] : nil;
-    if (!c) return @"-";
-    return [NSString stringWithFormat:@"rgba(%.0f,%.0f,%.0f,%.3f)", c.redComponent * 255, c.greenComponent * 255, c.blueComponent * 255, c.alphaComponent];
-}
-
-static void DumpLayer(CALayer *layer, int depth, NSMutableString *out) {
-    [out appendFormat:@"%*s<%@ %@ bg=%@ radius=%.1f border=%.2f %@ opacity=%.2f%@", depth * 2, "", layer.class, NSStringFromRect(layer.frame),
-        Color(layer.backgroundColor), layer.cornerRadius, layer.borderWidth, Color(layer.borderColor), layer.opacity, layer.hidden ? @" hidden" : @""];
-    if ([layer isKindOfClass:CAShapeLayer.class]) {
-        CAShapeLayer *shape = (CAShapeLayer *)layer;
-        [out appendFormat:@" fill=%@ stroke=%@ width=%.2f", Color(shape.fillColor), Color(shape.strokeColor), shape.lineWidth];
-    }
-    if ([layer isKindOfClass:CAGradientLayer.class])
-        for (id color in ((CAGradientLayer *)layer).colors) [out appendFormat:@" %@", Color((__bridge CGColorRef)color)];
-    if (layer.compositingFilter) [out appendFormat:@" filter=%@", layer.compositingFilter];
-    [out appendString:@">\n"];
-    for (CALayer *sub in layer.sublayers)
-        if (![sub.delegate isKindOfClass:NSView.class]) DumpLayer(sub, depth + 1, out);
-}
-
-static void DumpView(NSView *view, int depth, NSMutableString *out) {
-    NSString *name = NSStringFromClass(view.class);
-    if ([name containsString:@"Pocket"] || [name containsString:@"PreviewStage"] || [name containsString:@"SettingsCardView"]) return;
-    [out appendFormat:@"%*s%@ %@%@", depth * 2, "", name, NSStringFromRect(view.frame), view.hidden ? @" hidden" : @""];
-    if ([view isKindOfClass:NSTextField.class]) {
-        NSTextField *text = (NSTextField *)view;
-        __block NSString *color;
-        [view.effectiveAppearance performAsCurrentDrawingAppearance:^{ color = Color(text.textColor.CGColor); }];
-        [out appendFormat:@" '%@' %@ %g %@", text.stringValue, text.font.fontName, text.font.pointSize, color];
-    }
-    if ([view isKindOfClass:NSSwitch.class]) [out appendFormat:@" size=%ld state=%ld", (long)((NSSwitch *)view).controlSize, (long)((NSSwitch *)view).state];
-    [out appendString:@"\n"];
-    if (view.layer) DumpLayer(view.layer, depth + 1, out);
-    for (NSView *sub in view.subviews) DumpView(sub, depth + 1, out);
-}
+#import "DevTools/DevTools.h"
+#import "SafeMode/SafeMode.h"
 
 static NSString *TextIn(NSView *view) {
     for (NSView *sub in view.subviews)
@@ -94,21 +58,15 @@ static void Scroll(NSView *view, CGFloat y) {
 static NSMutableString *problems;  // Radian swallows output, so these go in the file
 
 static void Finish(NSString *path) {
-    RTLaunchSucceeded();  // dev/run kills the app next, which would count as a failed launch
+    RTLaunchSurvived();  // dev/run kills the app next, which would count as a failed launch
     NSMutableString *out = [problems mutableCopy];
     for (NSWindow *window in NSApp.windows)
         if (window.visible) [out appendFormat:@"WINDOW %ld %@ '%@' %@\n", window.windowNumber, window.class, window.title, NSStringFromRect(window.frame)];
-    for (NSWindow *window in NSApp.windows) if (window.visible) {
-        [out appendFormat:@"\nTREE %@ '%@'\n", window.class, window.title];
-        DumpView(window.contentView, 0, out);
-    }
+    [out appendString:RTViewTree()];
     [out writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:nil];
 }
 
 __attribute__((constructor)) static void Inspect(void) {
-    // Enough rows to scroll.
-    for (int i = 1; getenv("RT_FILL") && i <= 16; i++)
-        RTRegister(^(RTTweak *tweak) { tweak.key = tweak.title = [NSString stringWithFormat:@"Filler %d", i]; tweak.section = @"Filler"; });
     const char *file = getenv("RT_DUMP"), *steps = getenv("RT_STEPS");
     if (!file) return;
     NSString *path = @(file);

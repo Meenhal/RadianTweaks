@@ -1,7 +1,7 @@
 // Radian works out what its settings window shows inside withObservationTracking, from Apple's
 // Observation library, so that it can draw it again when something changes. RadianTweaks takes
 // the place of that function for Radian's own calls, and adds the Tweaks page to the result.
-#import "Core/RT.h"
+#import "Settings/Settings.h"
 #import "RadianTweaks-Swift.h"
 #import <Carbon/Carbon.h>
 #import <mach-o/dyld.h>
@@ -48,7 +48,7 @@ static BOOL IsRender(void **context, Render *render) {
         render->arrays[count++] = variable;
     }
     if (count != 2) return NO;
-    Class class = RTClass(@"SettingsWindow");
+    Class class = RTClass(RTRadianSettingsWindow);
     for (NSWindow *window in NSApp.windows) {
         if (![window isKindOfClass:class]) continue;
         void *controller = (__bridge void *)window.windowController;
@@ -103,5 +103,5 @@ static void KeyDown(NSWindow *self, SEL _cmd, NSEvent *event) {
 
 void RTInstallSettings(void) {
     if (!RTPage.isSupported || !Install()) return RTLog(@"Radian's settings changed, so there is no Tweaks page");
-    sKeyDown = RTHook(@"SettingsWindow", @selector(keyDown:), (IMP)KeyDown);
+    sKeyDown = RTHook(RTRadianSettingsWindow, @selector(keyDown:), (IMP)KeyDown);
 }

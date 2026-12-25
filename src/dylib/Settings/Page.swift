@@ -12,11 +12,11 @@ private struct Row {
         case button(String, action: () -> Void)
         case value(String)
     }
-    var id: String, title: String, isEnabled = true
+    var id: String, title: String, info: String? = nil, isEnabled = true
     var control: Control
 }
 
-private struct Card { var id: String, header: String? = nil, rows: [Row] }
+private struct Card { var id: String, header: String? = nil, rows: [Row], footer: String? = nil }
 
 // Laid out like the values of SettingsControl's cases. Closures have to be stored inside a
 // struct, because Swift changes their shape when it handles them generically.
@@ -39,7 +39,7 @@ private struct ButtonValue { var title: String; var destructive = false; var act
 
     // MARK: Radian's types
 
-    private static let sectionsType = property("sections", of: "SettingsSidebarView")
+    private static let sectionsType = property("sections", of: RTRadianSettingsSidebar)
     private static let pageType = _typeByName("6Radian12SettingsPageV")
 
     private static func property(_ name: String, of owner: String) -> Any.Type? {
@@ -59,9 +59,9 @@ private struct ButtonValue { var title: String; var destructive = false; var act
         let section = type("sections", in: pageType).flatMap(Layout.element), row = type("rows", in: section).flatMap(Layout.element)
         guard has(item, ["title": String.self]), let id = type("page", in: item), has(id, ["path": [String].self]),
               has(pageType, ["id": id, "title": String.self, "isLoading": Bool.self]),
-              has(section, ["id": String.self, "header": String?.self]),
-              has(row, ["id": String.self, "title": String.self, "isEnabled": Bool.self]),
-              type("stack", in: property("navigation", of: "SettingsWindowController")).flatMap(Layout.element) == id else { return false }
+              has(section, ["id": String.self, "header": String?.self, "footer": String?.self]),
+              has(row, ["id": String.self, "title": String.self, "info": String?.self, "isEnabled": Bool.self]),
+              type("stack", in: property("navigation", of: RTRadianSettingsController)).flatMap(Layout.element) == id else { return false }
 
         guard let optionalIcon = type("icon", in: item), type("icon", in: pageType) == optionalIcon, let icon = Layout.wrapped(optionalIcon),
               let symbols = Layout.enumCase("settings", of: icon)?.type, Layout.size(symbols) == 1, Layout.isPlain(symbols),
@@ -141,6 +141,7 @@ private struct ButtonValue { var title: String; var destructive = false; var act
             let value = blank(section)
             value["id"]!.set(card.id)
             value["header"]!.set(card.header)
+            value["footer"]!.set(card.footer)
             value["rows"]!.set(elements: card.rows.map { make($0, like: row) })
             return value
         })
@@ -151,6 +152,7 @@ private struct ButtonValue { var title: String; var destructive = false; var act
         let value = blank(template), control = value["control"]!
         value["id"]!.set(row.id)
         value["title"]!.set(row.title)
+        value["info"]!.set(row.info)
         value["isEnabled"]!.set(row.isEnabled)
         switch row.control {
         case .toggle(let isOn, let set): control.set(case: "toggle", ToggleValue(isOn: isOn, set: set))
@@ -161,20 +163,17 @@ private struct ButtonValue { var title: String; var destructive = false; var act
     }
 
     private static var cards: [Card] {
-        var cards: [Card] = []
-        if RTSafeMode() {
-            cards.append(Card(id: "safe", rows: [Row(id: "safe", title: "Radian quit twice, so tweaks are off",
-                control: .button("Turn On") { RTLeaveSafeMode() })]))
-        } else {
-            cards.append(Card(id: "main", rows: [Row(id: "main", title: "Enable Tweaks",
-                control: .toggle(isOn: !RTPaused()) { RTSetPaused(!$0) })]))
+        let safe = RTSafeMode != .off, running = !safe && !RTPaused()
+        var cards = [safe
+            ? Card(id: "safe", rows: [Row(id: "safe", title: "Safe Mode", control: .button("Turn Off") { RTLeaveSafeMode() })],
+                   footer: "Tweaks are off because Radian crashed twice.")
+            : Card(id: "main", rows: [Row(id: "main", title: "Enable Tweaks", control: .toggle(isOn: !RTPaused()) { RTSetPaused(!$0) })])]
+        for patch in UnsafeBufferPointer(start: RTPatches, count: RTPatchCount).compactMap({ $0 }) {
+            let section = RTPatchSection(patch)!
+            let row = Row(id: RTPatchKey(patch), title: RTPatchTitle(patch), info: RTPatchDetail(patch), isEnabled: running,
+                          control: RTPatchUnavailable(patch) ? .value("Needs an update") : .toggle(isOn: RTSavedOn(patch)) { RTSavePatch(patch, $0) })
+            if cards.last?.header == section { cards[cards.count - 1].rows.append(row) } else { cards.append(Card(id: section, header: section, rows: [row])) }
         }
-        for tweak in RTTweaks() {
-            let control: Row.Control = tweak.available ? .toggle(isOn: tweak.enabled) { tweak.enabled = $0 } : .value("Needs an update")
-            let row = Row(id: tweak.key, title: tweak.title, isEnabled: !RTPaused() && !RTSafeMode(), control: control)
-            if cards.last?.header == tweak.section { cards[cards.count - 1].rows.append(row) } else { cards.append(Card(id: tweak.section, header: tweak.section, rows: [row])) }
-        }
-        cards.append(Card(id: "version", rows: [Row(id: "version", title: "RadianTweaks", control: .value(RT_VERSION))]))
         return cards
     }
 
@@ -183,7 +182,7 @@ private struct ButtonValue { var title: String; var destructive = false; var act
     /// Radian's arrow keys only know its own pages, so this handles moving to and from Tweaks.
     @objc static func moveSelection(by step: Int, in sidebar: NSView) -> Bool {
         let pages = Value(sidebar, "sections")!.elements.flatMap { $0["items"]!.elements }.compactMap { $0["page"]!["path"]!.get([String].self) }
-        let rows = RTViews("SettingsSidebarRow").filter { $0.isDescendant(of: sidebar) }
+        let rows = RTViews(RTRadianSettingsSidebarRow).filter { $0.isDescendant(of: sidebar) }
         guard let selected = rows.first(where: { RTBool($0, "isSelected") }).flatMap(page), let index = pages.firstIndex(of: selected),
               let tweaks = pages.firstIndex(of: path), index == tweaks || index + step == tweaks else { return false }
         if pages.indices.contains(index + step) { _ = rows.first { page($0) == pages[index + step] }?.accessibilityPerformPress() }

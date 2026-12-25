@@ -1,4 +1,4 @@
-#import "Core/RT.h"
+#import "StdPatch/StdPatch.h"
 #import <mach-o/dyld.h>
 #import <malloc/malloc.h>
 #import <objc/runtime.h>
@@ -13,7 +13,7 @@ void RTLog(NSString *format, ...) {
 
 // Private Swift classes have names like _TtC6RadianP33_<hash>18SettingsSidebarRow.
 // The hash can change between versions, so they're matched by the part after it.
-Class RTClass(NSString *name) {
+Class RTClass(const char *name) {
     static NSDictionary<NSString *, Class> *classes;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
@@ -31,14 +31,14 @@ Class RTClass(NSString *name) {
         free(names);
         classes = found;
     });
-    return classes[name];
+    return classes[@(name)];
 }
 
-IMP RTHook(NSString *className, SEL selector, IMP replacement) {
+IMP RTHook(const char *className, SEL selector, IMP replacement) {
     Class class = RTClass(className);
     Method method = class ? class_getInstanceMethod(class, selector) : NULL;
     if (!method) {
-        RTLog(@"%@ -%@ is gone, so its hook was skipped", className, NSStringFromSelector(selector));
+        RTLog(@"%s -%@ is gone, so its hook was skipped", className, NSStringFromSelector(selector));
         return NULL;
     }
     // Gives the class its own copy first, so an inherited NSView method isn't changed for every view.
@@ -69,7 +69,7 @@ static void Collect(NSView *view, Class class, NSMutableArray *found) {
     for (NSView *sub in view.subviews) Collect(sub, class, found);
 }
 
-NSArray<NSView *> *RTViews(NSString *className) {
+NSArray<NSView *> *RTViews(const char *className) {
     NSMutableArray *found = [NSMutableArray array];
     Class class = RTClass(className);
     if (class) for (NSWindow *window in NSApp.windows) if (window.contentView) Collect(window.contentView, class, found);
