@@ -47,7 +47,15 @@ check-install check-releases check-update-radian: check-%: build/radianpatch
 build/safe-mode: tests/safe-mode.m src/dylib/SafeMode/SafeMode.m $(HEADERS)
 	clang $(CFLAGS) -framework AppKit -o $@ $(filter %.m,$^)
 
+# Every tweak in every pair, in a separate copy of Radian.
+test: all build/Inspect.dylib
+	./test.sh
+
+# The add-on with src/dylib/DevTools/Inspect.m, for scripts/inspect.
+build/Inspect.dylib: $(OBJS) build/obj/DevTools/Inspect.o
+	$(LINK) -o $@ $^
+
 clean:
 	rm -rf build cli/target
 
-.PHONY: all check check-safe-mode check-install check-releases check-update-radian clean
+.PHONY: all test check check-safe-mode check-install check-releases check-update-radian clean

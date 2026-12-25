@@ -1,0 +1,14 @@
+# Shared by the scripts that use the test copy.
+radian=${RADIAN:-/Applications/Radian.app}
+test=$PWD/build/test
+export RADIANPATCH_HOME=$test/home RADIANPATCH_APP=$test/Radian.app RADIANTWEAKS_DOMAIN=com.radiantweaks.test RADIANTWEAKS_LINK_DIR=$test/links
+# Only one test copy is open at a time; the next one waits.
+mkdir -p $test/links; zmodload zsh/system; : >>$test/lock; zsystem flock $test/lock
+
+close_copy() {
+  kill $1 2>/dev/null || true; wait $1 2>/dev/null || true
+  # Its helpers can still be writing here for a moment.
+  for _ in {1..10}; do rm -rf ~/Library/Caches/studio.lustral.browser/Stress-$1 2>/dev/null && break; sleep 0.3; done
+  # macOS mustn't pick the test copy when it opens a link.
+  /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u $RADIANPATCH_APP 2>/dev/null || true
+}

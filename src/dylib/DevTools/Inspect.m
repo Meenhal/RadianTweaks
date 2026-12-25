@@ -1,4 +1,4 @@
-// Dev builds only. Opens Settings, presses controls by name, then writes the view tree to a file.
+// Only for scripts/inspect. Opens Settings, presses controls by name, then writes the view tree to a file.
 //   RT_DUMP   output file
 //   RT_LIGHT  set for light mode
 //   RT_STEPS  names to press in order, separated by "|". key:up and key:down press an arrow key.

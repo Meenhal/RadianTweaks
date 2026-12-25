@@ -1,39 +1,38 @@
 #!/bin/zsh
-# dev/run <name> [light] [step ...]
-# Opens the test copy's Settings, presses each step by name, then saves
-# build/dev/<name>.png (settings), <name>-browser.png and <name>.txt (view tree).
-# "shot:<file>" as a step saves build/dev/<file>.png at that point. "film:<row>" records the animation
-# of switching to a row. RT_FILL=1 adds enough rows to scroll, and "scroll:<points>" scrolls.
-# Only one test copy runs at a time; others wait.
-# RT_ARGS overrides preferences for one run, like "-showsSidebar YES".
+# scripts/inspect <name> [light] [step ...]
+# Opens Settings in the test copy, presses each step by name, then saves build/test/<name>.png
+# (Settings), <name>-browser.png and <name>.txt (every view).
+#   shot:<file>     saves build/test/<file>.png at that point
+#   film:<row>      switches to a row and records the animation
+#   key:up key:down window:close appearance scroll:<points>
+# KEEP=1 keeps the switches from the last time.
+# RT_ARGS overrides Radian's preferences for one run, like "-showsSidebar YES".
 set -uo pipefail
 cd "${0:A:h}/.."
-dev=$PWD/build/dev name=${1:-shot}; shift || true
+source scripts/test-env
+name=${1:-shot}; shift || true
 [[ ${1:-} == light ]] && { export RT_LIGHT=1; shift; }
-export RT_DUMP=$dev/$name.txt RT_STEPS=${(j:|:)@}
-# Tweak settings are per run and kept between runs of the same name. Delete the folder to reset.
-export RT_HOME=$dev/state/$name; mkdir -p $RT_HOME
-zmodload zsh/system; : >>$dev/lock; zsystem flock $dev/lock
+export RT_DUMP=$test/$name.txt RT_STEPS=${(j:|:)@}
+[[ -n ${KEEP:-} ]] || defaults delete $RADIANTWEAKS_DOMAIN 2>/dev/null
 rm -f $RT_DUMP $RT_DUMP.shot
-pid=; trap '[[ -n $pid ]] && kill $pid; exit 1' INT TERM
-$dev/Radian.app/Contents/MacOS/Radian --isolated-profile ${=RT_ARGS:-} >$dev/$name.log 2>&1 &
-pid=$!
+cp build/Inspect.dylib $RADIANPATCH_HOME/.new && mv -f $RADIANPATCH_HOME/.new $RADIANPATCH_HOME/RadianTweaks.dylib
+pid=; trap '[[ -n $pid ]] && close_copy $pid; exit 1' INT TERM
+$RADIANPATCH_APP/Contents/MacOS/Radian --isolated-profile ${=RT_ARGS:-} >$test/$name.log 2>&1 & pid=$!
 for _ in {1..160}; do
   if [[ -s $RT_DUMP.shot ]]; then
-    read id shot <$RT_DUMP.shot; screencapture -x -o -l$id $dev/$shot.png; rm -f $RT_DUMP.shot
+    read id shot <$RT_DUMP.shot; screencapture -x -o -l$id $test/$shot.png; rm -f $RT_DUMP.shot
   fi
   [[ -s $RT_DUMP ]] && break; kill -0 $pid 2>/dev/null || break; sleep 0.25
 done
+failed=0
 if [[ -s $RT_DUMP ]]; then
-  screencapture -x -o -l$(awk '/^WINDOW.*SettingsWindow/{print $2; exit}' $RT_DUMP) $dev/$name.png
+  screencapture -x -o -l$(awk '/^WINDOW.*SettingsWindow/{print $2; exit}' $RT_DUMP) $test/$name.png
   browser=$(awk '/^WINDOW.*SwitchTrackingWindow/{print $2; exit}' $RT_DUMP)
-  [[ -n $browser ]] && screencapture -x -o -l$browser $dev/$name-browser.png
-  grep '^RT:' $RT_DUMP && echo "✗ $name" || echo "✓ $name"
+  [[ -n $browser ]] && screencapture -x -o -l$browser $test/$name-browser.png
+  grep '^RT:' $RT_DUMP && failed=1
 else
-  echo "✗ $name: settings never opened"; tail -5 $dev/$name.log
+  echo "Settings never opened"; tail -5 $test/$name.log; failed=1
 fi
-kill $pid 2>/dev/null; wait $pid 2>/dev/null
-# Radian's helpers can still be writing here for a moment.
-for _ in {1..10}; do rm -rf ~/Library/Caches/studio.lustral.browser/Stress-$pid 2>/dev/null && break; sleep 0.3; done
-# macOS mustn't pick the test copy when it opens a link.
-/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u $dev/Radian.app 2>/dev/null; true
+(( failed )) && echo "✗ $name" || echo "✓ $name"
+close_copy $pid
+exit $failed
