@@ -121,7 +121,7 @@ static BOOL updateRadian(BOOL relaunch) {
         sleep(1);
         NSString *now = radianVersion();
         BOOL open = radianPID() != 0;
-        closed = open ? 0 : closed + 1;
+        closed = open || radianIsUpdating() ? 0 : closed + 1;
         if (!now) continue;  // being replaced
         BOOL updated = ![now isEqual:before];
         // While it's closed Radian may be installing its update, so give it time before calling it done.

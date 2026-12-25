@@ -95,7 +95,13 @@ update-radian)
   sleep 0.5; $patch update-radian --relaunch >$work/update.txt & update=$!
   sleep 3
   ok "the original opens so Radian can update" '[[ $(value patched) == false && $(value open) == true ]]'
-  pkill -f "/${work:t}/Radian.app/"; make_app $work/Radian-2.app 2.0 20; mv $RADIANPATCH_APP $work/old.app; mv $work/Radian-2.app $RADIANPATCH_APP
+  # Radian closes while its installer works, for longer than radianpatch waits for a plain quit.
+  make_app $work/Radian-2.app 2.0 20
+  mkdir -p $work/studio.lustral.browser; cp /bin/sleep $work/studio.lustral.browser/Autoupdate; codesign -fs - $work/studio.lustral.browser/Autoupdate 2>/dev/null
+  $work/studio.lustral.browser/Autoupdate 5 & installer=$!
+  pkill -f "/${work:t}/Radian.app/"; wait $installer
+  ok "waits while Radian installs an update" '[[ $(value patched) == false ]]'
+  mv $RADIANPATCH_APP $work/old.app; mv $work/Radian-2.app $RADIANPATCH_APP
   rm -f $LOADED; $RADIANPATCH_APP/Contents/MacOS/Radian & disown
   wait $update; sleep 0.5
   ok "tweaks come back in the new Radian" '[[ $(value radian) == "2.0 (20)" && $(value patched) == true && $(value open) == true && $(cat $LOADED) == one ]]'

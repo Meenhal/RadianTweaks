@@ -9,6 +9,10 @@ NSString *RTInstalledVersion(void);
 /// The release that's downloaded and waiting, or nil.
 NSString *RTWaitingVersion(void);
 
+/// A Radian that RadianTweaks has been tested with and is newer than this one, or nil. A changed
+/// Radian isn't told about its own updates, so this is the only reminder.
+NSString *RTNewerRadian(void);
+
 BOOL RTAutoUpdate(void);
 void RTSetAutoUpdate(BOOL on);
 

@@ -177,7 +177,7 @@ private struct ButtonValue { var title: String; var destructive = false; var act
         let radian = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
         cards.append(Card(id: "updates", header: "Updates", rows: updates + [
             Row(id: "radian", title: "Radian \(radian)", control: .button("Relaunch to Update") { RTUpdateRadian() }),
-        ], footer: "Radian updates without its tweaks, which come back when it’s done."))
+        ], footer: (RTNewerRadian().map { "Radian \($0) is out. " } ?? "") + "Radian updates without its tweaks, which come back when it’s done."))
         return cards
     }
 

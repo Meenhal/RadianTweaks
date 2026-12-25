@@ -40,6 +40,8 @@ NSString *infoValue(NSString *key);
 NSString *radianVersion(void);
 /// Radian's process, or 0.
 pid_t radianPID(void);
+/// Whether Sparkle is installing an update to Radian, which it does while Radian is closed.
+BOOL radianIsUpdating(void);
 /// Asks Radian to quit and waits. NO if it's still open, for example because a page asked to stay.
 BOOL quitRadian(void);
 BOOL waitForQuit(pid_t pid, int seconds);

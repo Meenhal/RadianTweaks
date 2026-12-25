@@ -161,14 +161,29 @@ NSString *radianVersion(void) {
     return version && build ? [NSString stringWithFormat:@"%@ (%@)", version, build] : nil;
 }
 
-pid_t radianPID(void) {
-    char wanted[PATH_MAX], path[PROC_PIDPATHINFO_MAXSIZE];
-    if (!realpath(inApp(@"Contents/MacOS/Radian").fileSystemRepresentation, wanted)) return 0;
+/// The first process whose executable matches, or 0.
+static pid_t processMatching(BOOL (^match)(const char *path)) {
+    char path[PROC_PIDPATHINFO_MAXSIZE];
     pid_t pids[8192];
     int count = proc_listallpids(pids, sizeof pids);
-    for (int i = 0; i < count; i++)
-        if (proc_pidpath(pids[i], path, sizeof path) > 0 && !strcmp(path, wanted)) return pids[i];
+    for (int i = 0; i < count; i++) if (proc_pidpath(pids[i], path, sizeof path) > 0 && match(path)) return pids[i];
     return 0;
+}
+
+pid_t radianPID(void) {
+    char *wanted = realpath(inApp(@"Contents/MacOS/Radian").fileSystemRepresentation, NULL);
+    pid_t pid = wanted ? processMatching(^BOOL(const char *path) { return !strcmp(path, wanted); }) : 0;
+    free(wanted);
+    return pid;
+}
+
+BOOL radianIsUpdating(void) {
+    // Sparkle's installer runs from the app, or from a copy in Radian's caches.
+    return processMatching(^BOOL(const char *path) {
+        const char *name = strrchr(path, '/');
+        return name && (!strcmp(name, "/Autoupdate") || !strcmp(name, "/Updater"))
+            && (strstr(path, "/studio.lustral.browser/") || strstr(path, inApp(@"").fileSystemRepresentation));
+    }) != 0;
 }
 
 BOOL waitForQuit(pid_t pid, int seconds) {
