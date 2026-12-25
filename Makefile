@@ -36,7 +36,13 @@ build/radianpatch: $(wildcard src/radianpatch/*) Makefile
 	clang $(CFLAGS) -DRT_REPO='"$(REPO)"' -framework AppKit -o $@ $(filter %.m,$^)
 
 # Everything that runs without Radian.
-check: check-safe-mode check-install check-releases check-update-radian
+check: check-patches check-cli check-safe-mode check-install check-releases check-update-radian
+
+check-patches: build/patches.json
+	@scripts/check-patches
+
+check-cli:
+	@cargo test --quiet --manifest-path cli/Cargo.toml
 
 check-safe-mode: build/safe-mode
 	@$<
@@ -55,7 +61,11 @@ test: all build/Inspect.dylib
 build/Inspect.dylib: $(OBJS) build/obj/DevTools/Inspect.o
 	$(LINK) -o $@ $^
 
+# make patch NAME=HideFooButton
+patch:
+	@scripts/new-patch $(NAME)
+
 clean:
 	rm -rf build cli/target
 
-.PHONY: all test check check-safe-mode check-install check-releases check-update-radian clean
+.PHONY: all test patch check check-patches check-cli check-safe-mode check-install check-releases check-update-radian clean

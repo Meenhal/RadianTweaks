@@ -1,0 +1,21 @@
+#!/usr/bin/env python3
+"""Checks what every tweak says about itself. Run by make check."""
+import collections, json, re, sys
+
+patches = json.load(open("build/patches.json"))["patches"]
+problems = [f"two tweaks have the key {key}" for key, count in collections.Counter(p["key"] for p in patches).items() if count > 1]
+sections = []
+for patch in patches:
+    key = patch["key"]
+    if not re.fullmatch(r"[a-z][A-Za-z0-9]+", key) or key in ("paused", "autoUpdate", "devTools"): problems.append(f"{key} can't be a key")
+    for field in ("title", "detail", "section"):
+        if not patch[field] or "TODO" in patch[field]: problems.append(f"{key} has no {field}")
+        if "'" in patch[field]: problems.append(f"{key}'s {field} has a straight apostrophe; use ’")
+    if len(patch["title"]) > 40: problems.append(f"{key}'s title is too long for Settings")
+    if not patch["detail"].endswith("."): problems.append(f"{key}'s detail doesn't end with a period")
+    if not sections or sections[-1] != patch["section"]: sections.append(patch["section"])
+for section, count in collections.Counter(sections).items():
+    if count > 1: problems.append(f"{section} is listed {count} times; give its tweaks orders that keep them together")
+for problem in problems: print("✗", problem)
+if not problems: print(f"✓ {len(patches)} tweaks describe themselves properly")
+sys.exit(bool(problems))

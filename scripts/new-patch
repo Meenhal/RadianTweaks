@@ -1,0 +1,24 @@
+#!/bin/sh
+# scripts/new-patch HideFooButton: starts a tweak in src/dylib/Patches. Run by make patch NAME=HideFooButton.
+set -eu
+cd "$(dirname "$0")/.."
+name=${1:-}
+printf %s "$name" | grep -qE '^[A-Z][A-Za-z0-9]+$' || { echo "usage: make patch NAME=HideFooButton" >&2; exit 1; }
+file=src/dylib/Patches/$name/$name.m
+[ ! -e "$file" ] || { echo "$file already exists" >&2; exit 1; }
+key=$(printf %s "$name" | awk '{ print tolower(substr($0, 1, 1)) substr($0, 2) }')
+last=$(grep -rhoE '\.order = [0-9]+' src/dylib/Patches | grep -oE '[0-9]+' | sort -n | tail -1)
+mkdir -p "$(dirname "$file")"
+cat >"$file" <<PATCH
+#import "StdPatch/StdPatch.h"
+
+RT_PATCH($name) {
+    .key = @"$key",
+    .order = $((${last:-0} + 10)),
+    .title = @"TODO",
+    .detail = @"TODO",
+    .section = @"Sidebar",
+    .hides = "TODO",
+};
+PATCH
+echo "$file"
