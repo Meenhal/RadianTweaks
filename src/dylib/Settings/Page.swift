@@ -174,7 +174,22 @@ private struct ButtonValue { var title: String; var destructive = false; var act
                           control: RTPatchUnavailable(patch) ? .value("Needs an update") : .toggle(isOn: RTSavedOn(patch)) { RTSavePatch(patch, $0) })
             if cards.last?.header == section { cards[cards.count - 1].rows.append(row) } else { cards.append(Card(id: section, header: section, rows: [row])) }
         }
+        let radian = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        cards.append(Card(id: "updates", header: "Updates", rows: updates + [
+            Row(id: "radian", title: "Radian \(radian)", control: .button("Relaunch to Update") { RTUpdateRadian() }),
+        ], footer: "Radian updates without its tweaks, which come back when it’s done."))
         return cards
+    }
+
+    private static var updates: [Row] {
+        guard let version = RTInstalledVersion() else {
+            return [Row(id: "version", title: "RadianTweaks", control: .value("Built from source"))]
+        }
+        let waiting = RTWaitingVersion()
+        return [
+            Row(id: "version", title: "RadianTweaks", control: waiting.map { .button("Relaunch for \($0)") { RTRelaunchToUpdate() } } ?? .value(version)),
+            Row(id: "auto", title: "Update RadianTweaks Automatically", control: .toggle(isOn: RTAutoUpdate()) { RTSetAutoUpdate($0) }),
+        ]
     }
 
     // MARK: Arrow keys

@@ -1,6 +1,7 @@
 // What the Swift files can use.
 #import "StdPatch/StdPatch.h"
 #import "SafeMode/SafeMode.h"
+#import "Updates/Updates.h"
 
 // Swift can't see inside structs that hold Objective-C strings.
 static inline NSString *RTPatchKey(RTPatch *patch) { return patch->key; }

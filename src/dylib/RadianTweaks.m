@@ -1,6 +1,8 @@
 #import "StdPatch/StdPatch.h"
 #import "SafeMode/SafeMode.h"
 #import "Settings/Settings.h"
+#import "Updates/Updates.h"
+#import "Test/Test.h"
 #import "DevTools/DevTools.h"
 
 static void Start(void) {
@@ -9,7 +11,9 @@ static void Start(void) {
     RTLoadPatches();
     RTInstallPatches();
     RTInstallSettings();
+    RTInstallUpdates();
     RTInstallDevTools();
+    RTInstallTest();
 }
 
 __attribute__((constructor)) static void Init(void) {

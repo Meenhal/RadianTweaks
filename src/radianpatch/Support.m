@@ -197,7 +197,7 @@ BOOL openRadian(void) {
         return fail(@"Radian didn't open. Open it yourself to finish.");
     }
     NSString *executable = inApp(@"Contents/MacOS/Radian");
-    char *arguments[] = { (char *)executable.fileSystemRepresentation, NULL };
+    char *arguments[] = { (char *)executable.fileSystemRepresentation, "--isolated-profile", NULL };  // never your own browsing data
     pid_t pid;
     return posix_spawn(&pid, arguments[0], NULL, NULL, arguments, environ) == 0 || fail(@"Radian didn't open.");
 }
