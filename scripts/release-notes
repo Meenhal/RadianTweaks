@@ -1,0 +1,13 @@
+#!/bin/sh
+# scripts/release-notes <tag>: what changed since the tag before it, from the commit messages.
+set -eu
+cd "$(dirname "$0")/.."
+tag=${1:?usage: scripts/release-notes <tag>}
+previous=$(git describe --tags --abbrev=0 "$tag^" 2>/dev/null || true)
+section() {
+    lines=$(git log --format=%s "${previous:+$previous..}$tag" | grep -E "^($1)(\([^)]*\))?: " | sed -E 's/^[a-z]+(\([^)]*\))?: /- /' || true)
+    [ -z "$lines" ] || printf '## %s\n\n%s\n\n' "$2" "$lines"
+}
+section feat New
+section 'fix|perf' Fixes
+echo "Tested with Radian $(cat tested-with)."

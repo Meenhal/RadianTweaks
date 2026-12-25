@@ -38,6 +38,6 @@ Nothing here touches your own Radian. Tests use a separate copy in `build/test`,
 
 When a new Radian is out, run `make test` with it and put its version in `tested-with`. People on an older Radian then see that there's a new one.
 
-`scripts/release v0.1.0` tests, builds, tags, pushes and makes a draft release. Publish the draft to offer it to everyone. It runs on your Mac because GitHub's don't have macOS 27 yet.
+Then tag it: `git tag v0.1.0 && git push origin main v0.1.0`. GitHub checks and builds it, and leaves a draft release. Publish the draft to offer it to everyone. GitHub's machines don't have Radian, so `make test` only runs on your Mac.
 
 Commits look like `fix(dylib): keep the button hidden after a resize`. Never commit anything from inside Radian.

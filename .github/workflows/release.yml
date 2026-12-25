@@ -1,0 +1,25 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: xcode-27
+    timeout-minutes: 15
+    env:
+      TAG: ${{ github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - run: make -j4 check
+      - run: scripts/package "$TAG"
+      - run: scripts/release-notes "$TAG" >build/notes.md
+      # A draft, so nobody is offered it until it's published.
+      - run: gh release create "$TAG" build/RadianTweaks.zip build/release.json --draft --verify-tag --title "$TAG" --notes-file build/notes.md
