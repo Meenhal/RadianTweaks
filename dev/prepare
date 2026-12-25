@@ -1,0 +1,28 @@
+#!/bin/zsh
+# Makes build/dev/Radian.app, a patched copy of Radian for testing next to the real one.
+# It keeps the developer's signature, so it has the same access as the installed Radian.
+# dev/run starts it with an isolated profile, but it shares Radian's preferences.
+set -euo pipefail
+cd "${0:A:h}/.."
+app=$PWD/build/dev/Radian.app
+export RADIANTWEAKS_HOME=$PWD/build/dev/support
+rm -rf "$app" "$RADIANTWEAKS_HOME"
+mkdir -p build/dev
+cp -cR "${RADIAN:-/Applications/Radian.app}" "$app"
+
+# Gatekeeper refuses a modified copy that has never been opened untouched.
+"$app/Contents/MacOS/Radian" --isolated-profile >/dev/null 2>&1 &
+pid=$!
+for _ in {1..40}; do
+  sleep 0.25
+  kill -0 $pid 2>/dev/null || { echo "✗ the untouched copy didn't open" >&2; exit 1; }
+  pgrep -qP $pid && break
+done
+kill $pid; wait $pid 2>/dev/null || true
+rm -rf ~/Library/Caches/studio.lustral.browser/Stress-$pid
+
+build/radiantweaks install --app "$app" >/dev/null
+build/radiantweaks uninstall --app "$app" >/dev/null
+echo "✓ uninstall restores the original signature"
+build/radiantweaks install --app "$app" >/dev/null
+echo "✓ $app"
