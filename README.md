@@ -1,53 +1,46 @@
 # RadianTweaks
 
-Small tweaks for [Radian](https://radian.to), with a page of their own in Radian's settings.
+Small tweaks for [Radian](https://radian.to), with a page of their own in its settings.
 
-Unofficial and not affiliated with Lustral Studio. Needs Apple silicon and macOS 27. Tested with Radian 27.5.8.
+Unofficial, and not affiliated with Lustral Studio. Needs Apple silicon and macOS 27.
 
 ## Install
 
-Open Radian at least once first. Then, with Xcode's command line tools installed:
+1. Install Radian and open it once.
+2. Install Apple's developer tools: `xcode-select --install`
+3. In this folder, run `./install.sh`, then quit and reopen Radian.
 
-    make install
+The tweaks are in **Radian > Settings > Tweaks**. If macOS blocks the install, turn on your terminal in **System Settings > Privacy & Security > App Management** and run it again.
 
-Quit and reopen Radian, then open **Settings > Tweaks**. If macOS blocks the change, allow your terminal under **System Settings > Privacy & Security > App Management**.
+## The `radiantweaks` command
 
-`make uninstall` puts the original Radian back.
+`install.sh` also adds this if you have [Rust](https://rustup.rs). Changes show up in Radian straight away.
 
-## Updating Radian
+| Command | What it does |
+|---|---|
+| `radiantweaks list` | Shows the tweaks and which are on |
+| `radiantweaks on "Hide Add Tab Button"` | Turns tweaks on. `off` and `toggle` work the same way |
+| `radiantweaks pause`, `resume` | Turns every tweak off, and back on |
+| `radiantweaks export tweaks.json`, `import` | Saves which tweaks are on, and loads them again |
+| `radiantweaks status`, `doctor` | Shows what's installed, and fixes it |
+| `radiantweaks update` | Installs the latest RadianTweaks |
+| `radiantweaks update-radian` | Updates Radian |
+| `radiantweaks restore` | Puts the original Radian back. `--purge` deletes RadianTweaks too |
 
-Radian has a notice for modified copies that says they don't get updates. To update, run `make uninstall`, reopen Radian and let it update, then run `make install` again.
+## Updating
+
+**Radian** doesn't update while it has tweaks in it. Press **Relaunch to Update** in **Settings > Tweaks**: Radian opens without tweaks, you update it as usual, and the tweaks come back by themselves. If there was no update, quit Radian and they come back too.
+
+**RadianTweaks** updates by itself when Radian quits, unless you built it from source. Then it's `git pull && ./install.sh`.
+
+## If something goes wrong
+
+If Radian crashes twice in a row, the next launch has every tweak off. Turn them back on in **Settings > Tweaks**. If it still crashes, RadianTweaks leaves itself out completely.
+
+If an update changes something a tweak needs, that tweak turns itself off and says so in Settings.
 
 ## What it changes
 
-Radian's Sparkle framework gets one extra load command and an ad-hoc signature. Radian's own executable keeps its developer's signature. The original framework, the add-on and your tweak settings are in `~/Library/Application Support/RadianTweaks`.
+Radian's copy of the Sparkle framework gets one extra line that loads the add-on, and a signature made on your Mac. Radian's own executable isn't touched, so your access and iCloud keep working. The original framework, the add-on and a log are in `~/Library/Application Support/RadianTweaks`.
 
-The add-on runs inside Radian and can be replaced by any software running as you, so only install it if you're fine with that.
-
-Tweaks is added to the list of pages Radian's settings window draws, so Radian draws and animates it like its own pages. If an update changes how that list is put together, the page is left out until RadianTweaks supports it. Tweaks that were on stay on; `make uninstall` removes them.
-
-If Radian quits twice in a row within ten seconds of opening, the next launch has every tweak off, and **Settings > Tweaks** has a button to turn them back on.
-
-## Adding a tweak
-
-Add a file to `src/dylib/Tweaks`. It shows up in Settings by itself:
-
-```objc
-#import "Core/RT.h"
-
-RT_TWEAK {
-    tweak.key = @"hideAddTab";
-    tweak.title = @"Hide Add Tab Button";
-    tweak.section = @"Sidebar";
-    RTHidesViews(tweak, @"SidebarAddTabRow");
-}
-```
-
-For anything else, set `classes`, `install` and `changed` yourself. `src/dylib/Core/RT.h` explains them. A tweak whose classes are missing from the installed Radian says "Needs an update" and does nothing.
-
-## Testing
-
-    make dev                                            # builds into a separate copy of Radian
-    dev/run demo Tweaks "Hide Add Tab Button"           # presses those, saves build/dev/demo.png
-
-The copy has its own browsing data but shares Radian's preferences. `make dev` sets it up the first time; run `dev/prepare` again after Radian updates.
+The add-on runs inside your browser, and any software running as you could replace it. Only install it if you're fine with that.

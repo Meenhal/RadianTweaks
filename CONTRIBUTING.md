@@ -1,0 +1,43 @@
+# Contributing
+
+## How it fits together
+
+| Folder | What it is |
+|---|---|
+| `src/dylib` | The add-on Radian loads |
+| `src/dylib/StdPatch` | Everything a tweak uses. `StdPatch.h` is the whole API |
+| `src/dylib/Patches` | The tweaks, one folder each |
+| `src/dylib/Settings` | Adds the Tweaks page to the pages Radian draws |
+| `src/dylib/SafeMode`, `Updates`, `Test`, `DevTools` | What their names say |
+| `src/radianpatch` | Puts the add-on into Radian, takes it out, and handles updates |
+| `cli` | The `radiantweaks` command |
+
+The design follows [DiaTweaks](https://github.com/JaceThings/DiaTweaks). It has no license, so don't copy its code. Two things are different because Radian is:
+
+- **Only Sparkle is patched.** Radian's iCloud and keychain access depend on its developer's signature, so its executable has to stay as it is.
+- **Radian updates itself.** It has no public downloads, and only gives updates to an unmodified copy. So `radianpatch update-radian` puts the original back, waits for the update, and patches again. Don't work around that check.
+
+## Adding a tweak
+
+`make patch NAME=HideFooButton` starts one in `src/dylib/Patches`. It then has a switch in Settings, a place in `radiantweaks list` and in the tests.
+
+- To hide something, set `.hides` to its view class. To find that, run `defaults write com.radiantweaks devTools -bool YES`, reopen Radian and choose **Help > RadianTweaks: Copy View Tree**.
+- For anything else, add hooks with `RTHook` in `.install`, change open windows in `.apply`, and list the classes it needs in `.classes`. Give it a `.verify` that looks at Radian's views, not at your own hooks.
+- Radian's class names go in `StdPatch/Radian.h`.
+
+## Testing
+
+Nothing here touches your own Radian. Tests use a separate copy in `build/test`, and only one is open at a time.
+
+- `make check` runs without Radian. It tests the patcher on a stand-in app.
+- `make test` tries every tweak, alone and in pairs, in the copy.
+- `scripts/test-copy --open` opens the copy to try things yourself.
+- `scripts/inspect page Tweaks "Hide Add Tab Button"` presses things in Settings and saves pictures of the result.
+
+## Releasing
+
+When a new Radian is out, run `make test` with it and put its version in `tested-with`. People on an older Radian then see that there's a new one.
+
+`scripts/release v0.1.0` tests, builds, tags, pushes and makes a draft release. Publish the draft to offer it to everyone. It runs on your Mac because GitHub's don't have macOS 27 yet.
+
+Commits look like `fix(dylib): keep the button hidden after a resize`. Never commit anything from inside Radian.
