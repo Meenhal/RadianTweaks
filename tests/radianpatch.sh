@@ -1,0 +1,108 @@
+#!/bin/zsh
+# Tests radianpatch on a stand-in for Radian: a small signed app with a Sparkle framework that
+# does nothing. Never touches the real one. Each part has its own folder, so make check runs them
+# at the same time.
+#   tests/radianpatch.sh install|releases|update-radian
+set -uo pipefail
+cd "${0:A:h}/.."
+work=$(mktemp -d); work=${work:A}
+# macOS shows these paths with or without /private, so processes are matched by the folder's own name.
+trap 'pkill -f "/${work:t}/"; kill $watchdog 2>/dev/null; rm -rf "$work"' EXIT
+perl -e 'sleep 60; kill TERM => shift' $$ & watchdog=$!
+trap 'echo "✗ stopped, or took longer than a minute"; exit 1' TERM INT
+export RADIANPATCH_HOME="$work/home folder" RADIANPATCH_APP=$work/Radian.app RADIANPATCH_REQUIREMENT='identifier "studio.lustral.browser"'
+export RADIANPATCH_RELEASES=file://$work/releases RADIANTWEAKS_DOMAIN=com.radiantweaks.test.$$ RADIANTWEAKS_LINK_DIR=$work/links LOADED=$work/loaded
+patch=$PWD/build/radianpatch failed=0
+
+ok() { if eval "$2"; then echo "✓ $1"; else echo "✗ $1"; failed=1; fi }
+value() { $patch ${2:-status} | plutil -extract $1 raw -o - -; }
+
+# make_app <folder> <version> <build>
+make_app() {
+  local app=$1 b=$1/Contents/Frameworks/Sparkle.framework/Versions/B
+  mkdir -p $app/Contents/MacOS $b/Resources
+  ln -s B ${b:h}/Current; ln -s Versions/Current/Sparkle ${b:h:h}/Sparkle; ln -s Versions/Current/Resources ${b:h:h}/Resources
+  for plist in $app/Contents/Info.plist $b/Resources/Info.plist; do plutil -create xml1 $plist; done
+  plutil -insert CFBundleIdentifier -string studio.lustral.browser $app/Contents/Info.plist
+  plutil -insert CFBundleExecutable -string Radian $app/Contents/Info.plist
+  plutil -insert CFBundleShortVersionString -string $2 $app/Contents/Info.plist
+  plutil -insert CFBundleVersion -string $3 $app/Contents/Info.plist
+  plutil -insert CFBundleIdentifier -string org.sparkle-project.Sparkle $b/Resources/Info.plist
+  plutil -insert CFBundleExecutable -string Sparkle $b/Resources/Info.plist
+  echo 'int sparkle(void) { return 0; }' | clang -arch arm64 -x c - -dynamiclib -Wl,-headerpad,0x100 -install_name @rpath/Sparkle.framework/Versions/B/Sparkle -o $b/Sparkle
+  echo 'int sparkle(void); int pause(void); int main(void) { return sparkle() + pause(); }' | clang -arch arm64 -x c - -x none $b/Sparkle -Wl,-rpath,@executable_path/../Frameworks -o $app/Contents/MacOS/Radian
+  codesign -fs - $b 2>/dev/null; codesign -fs - $app 2>/dev/null
+}
+
+# Stands in for the add-on, and says when it's loaded.
+addon() {
+  echo "#include <stdio.h>
+#include <stdlib.h>
+__attribute__((constructor)) static void load(void) { FILE *f = fopen(getenv(\"LOADED\"), \"w\"); fputs(\"$1\", f); fclose(f); }" | clang -arch arm64 -x c - -dynamiclib -o $2
+}
+# Opens it, and prints what the add-on said. The stand-in runs until it's killed, so if nothing was said in 2 seconds, nothing loaded.
+opened() {
+  rm -f $LOADED; $RADIANPATCH_APP/Contents/MacOS/Radian & local pid=$!
+  for _ in {1..20}; do [[ -s $LOADED ]] && break; sleep 0.1; done
+  kill $pid; wait $pid 2>/dev/null; cat $LOADED 2>/dev/null
+}
+
+release() {
+  local new=$work/new; rm -rf $new; mkdir -p $new $work/releases/download/$1 $work/releases/latest/download
+  addon $1 $new/RadianTweaks.dylib; echo '{"patches":[]}' >$new/patches.json; cp $patch $new/radianpatch; cp /usr/bin/true $new/radiantweaks
+  ditto -c -k $new $work/releases/download/$1/RadianTweaks.zip
+  echo "{\"tag\":\"$1\",\"digest\":\"$(shasum -a 256 $work/releases/download/$1/RadianTweaks.zip | cut -d' ' -f1)\",\"radian\":\"1.0\"}" >$work/releases/latest/download/release.json
+}
+
+make_app $RADIANPATCH_APP 1.0 10
+mkdir -p $RADIANPATCH_HOME/bin $RADIANTWEAKS_LINK_DIR; addon one $RADIANPATCH_HOME/RadianTweaks.dylib
+
+case ${1:-} in
+install)
+  before=$(cd $RADIANPATCH_APP && find . -type f -exec shasum {} + | sort)
+
+  ok "a new copy is official" '[[ $(value patched) == false ]]'
+  ok "install" '$patch install >/dev/null && [[ $(value patched) == true ]]'
+  ok "the add-on loads" '[[ $(opened) == one ]]'
+  ok "Radian's own executable is unchanged" '[[ $(cd $RADIANPATCH_APP && shasum ./Contents/MacOS/Radian) == $(grep MacOS/Radian <<<$before) ]]'
+  ok "installing twice changes nothing" '$patch install >/dev/null && [[ $(opened) == one ]]'
+  ok "uninstall restores every file" '$patch uninstall >/dev/null && [[ $(cd $RADIANPATCH_APP && find . -type f -exec shasum {} + | sort) == $before && ! -L $RADIANPATCH_APP/Contents/Frameworks/RadianTweaks.dylib ]]'
+  ok "nothing loads afterwards" '[[ -z $(opened) ]]'
+
+  touch $RADIANPATCH_HOME/bin/radiantweaks; ln -s $RADIANPATCH_HOME/bin/radiantweaks $RADIANTWEAKS_LINK_DIR/radiantweaks
+  ok "purge deletes everything" '$patch uninstall --purge >/dev/null && [[ ! -e $RADIANPATCH_HOME && ! -L $RADIANTWEAKS_LINK_DIR/radiantweaks && $(value patched) == false ]]'
+  mkdir -p $RADIANPATCH_HOME; addon one $RADIANPATCH_HOME/RadianTweaks.dylib
+
+  xattr -w com.apple.quarantine '0081;00000000;Test;' $RADIANPATCH_APP
+  ok "refuses a Radian that was never opened" '! $patch install 2>/dev/null && [[ $(value patched) == false ]]'
+  xattr -d com.apple.quarantine $RADIANPATCH_APP
+  echo x >>$RADIANPATCH_APP/Contents/Frameworks/Sparkle.framework/Versions/B/Resources/Info.plist
+  ok "refuses a Radian someone else changed" '! $patch install 2>/dev/null && [[ $(value patched) == false ]]'
+  ;;
+releases)
+  $patch install >/dev/null; release v2
+  ok "a source build isn't offered releases" '[[ $(value available check) == false ]] && $patch self-update >/dev/null && [[ ! -e $RADIANPATCH_HOME/staged/RadianTweaks ]]'
+  plutil -create xml1 $RADIANPATCH_HOME/release.plist; plutil -insert tag -string v1 $RADIANPATCH_HOME/release.plist; plutil -insert digest -string old $RADIANPATCH_HOME/release.plist
+  ok "a release is offered the next one" '[[ $(value available check) == true && $(value latest check) == v2 ]]'
+  ok "self-update downloads it" '$patch self-update >/dev/null && [[ $(value staged) == v2 && $(opened) == one ]]'
+  ok "apply installs it" '$patch apply >/dev/null && [[ $(value installed) == v2 && $(value available check) == false && $(opened) == v2 ]]'
+  release v3; echo x >>$work/releases/download/v3/RadianTweaks.zip
+  ok "a damaged download is refused" '! $patch self-update 2>/dev/null && [[ $(value installed) == v2 && ! -e $RADIANPATCH_HOME/staged/RadianTweaks ]]'
+  ;;
+update-radian)
+  $patch install >/dev/null
+  $RADIANPATCH_APP/Contents/MacOS/Radian & disown
+  sleep 0.5; $patch update-radian --relaunch >$work/update.txt & update=$!
+  sleep 3
+  ok "the original opens so Radian can update" '[[ $(value patched) == false && $(value open) == true ]]'
+  pkill -f "/${work:t}/Radian.app/"; make_app $work/Radian-2.app 2.0 20; mv $RADIANPATCH_APP $work/old.app; mv $work/Radian-2.app $RADIANPATCH_APP
+  rm -f $LOADED; $RADIANPATCH_APP/Contents/MacOS/Radian & disown
+  wait $update; sleep 0.5
+  ok "tweaks come back in the new Radian" '[[ $(value radian) == "2.0 (20)" && $(value patched) == true && $(value open) == true && $(cat $LOADED) == one ]]'
+  $patch update-radian >/dev/null & update=$!
+  sleep 3; pkill -f "/${work:t}/Radian.app/"; wait $update
+  ok "tweaks come back when there was no update" '[[ $(value radian) == "2.0 (20)" && $(value patched) == true && $(opened) == one ]]'
+  ;;
+*) echo "usage: tests/radianpatch.sh install|releases|update-radian" >&2; exit 2 ;;
+esac
+exit $failed

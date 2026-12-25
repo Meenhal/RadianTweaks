@@ -1,0 +1,210 @@
+// radianpatch puts RadianTweaks into Radian, takes it out, and keeps both up to date.
+// The radiantweaks command and the Tweaks page in Radian's settings both use it.
+#import "Release.h"
+#import "Sparkle.h"
+#include <sys/mount.h>
+#include <sys/xattr.h>
+
+#pragma mark Installing
+
+static NSString *pristinePath(void) {
+    return inHome([NSString stringWithFormat:@"pristine/%@-%@", infoValue(@"CFBundleShortVersionString"), infoValue(@"CFBundleVersion")]);
+}
+
+/// Signals wait until the swap and the link are both done.
+static void shielded(void (^work)(void)) {
+    sigset_t signals, before;
+    sigemptyset(&signals);
+    for (int *signal = (int[]){ SIGINT, SIGTERM, SIGHUP, 0 }; *signal; signal++) sigaddset(&signals, *signal);
+    sigprocmask(SIG_BLOCK, &signals, &before);
+    work();
+    sigprocmask(SIG_SETMASK, &before, NULL);
+}
+
+/// Puts a copy of `source` where Radian's Sparkle is. The copy is made next to it first, so the swap is one rename.
+static BOOL replaceSparkle(NSString *source) {
+    NSString *next = [sparklePath().stringByDeletingLastPathComponent stringByAppendingPathComponent:@".radianpatch"];
+    BOOL ok = copyItem(source, next) && swapFolders(next, sparklePath());
+    removeItem(next);
+    return ok;
+}
+
+/// macOS refuses a changed app that has never been opened. The mark's flags say whether it has.
+static BOOL neverOpened(void) {
+    char mark[256] = {0};
+    if (getxattr(gApp.fileSystemRepresentation, "com.apple.quarantine", mark, sizeof mark - 1, 0, 0) <= 0) return NO;
+    return !(strtoul(mark, NULL, 16) & 0x40);
+}
+
+static BOOL patch(void) {
+    struct statfs volume;
+    if (!radianVersion()) return fail(@"There's no Radian at %@.", gApp);
+    if (statfs(gApp.fileSystemRepresentation, &volume) == 0 && volume.f_flags & MNT_RDONLY)
+        return fail(@"Radian is on a disk image. Move it to Applications first.");
+    if (!exists(inHome(@"RadianTweaks.dylib"))) return fail(@"%@ is missing. Run install.sh again.", inHome(@"RadianTweaks.dylib"));
+    if (isPatched() && exists(inApp(kLink))) return YES;
+
+    NSString *problem, *pristine = pristinePath(), *staged = inHome(@"staged/Sparkle");
+    if (!isPatched()) {
+        if (neverOpened()) return fail(@"Open Radian once, then try again.");
+        if (!isOfficial(&problem)) return fail(@"%@ was changed by something else. Download Radian again, then try again.\n%@", gApp, problem);
+        note(@"patching Radian %@", radianVersion());
+        if (!removeItem(inHome(@"pristine")) || !copyItem(sparklePath(), pristine)) return NO;
+        if (!copyItem(pristine, staged) || !patchSparkle(staged)) return NO;
+    }
+    __block BOOL ok = NO;
+    shielded(^{
+        NSError *error;
+        removeItem(inApp(kLink));
+        ok = [NSFileManager.defaultManager createSymbolicLinkAtPath:inApp(kLink) withDestinationPath:inHome(@"RadianTweaks.dylib") error:&error]
+            || fail(@"Can't change %@: %@", gApp, error.localizedDescription);
+        ok = ok && (isPatched() || replaceSparkle(staged));
+        if (!ok) removeItem(inApp(kLink));
+    });
+    removeItem(staged);
+    return ok;
+}
+
+static BOOL restore(void) {
+    if (!radianVersion()) return fail(@"There's no Radian at %@.", gApp);
+    __block BOOL ok = YES;
+    if (isPatched()) {
+        if (!exists(pristinePath())) return fail(@"The original files of Radian %@ are missing. Download Radian again to remove RadianTweaks.", radianVersion());
+        shielded(^{ ok = replaceSparkle(pristinePath()); });
+    }
+    NSString *problem;
+    return ok && removeItem(inApp(kLink)) && (isOfficial(&problem) || fail(@"Radian doesn't match its signature. Download it again.\n%@", problem));
+}
+
+static BOOL reopen(BOOL relaunch) { return relaunch ? quitRadian() && openRadian() : YES; }
+
+static BOOL install(BOOL relaunch) {
+    if (!patch()) return NO;
+    if (relaunch && !reopen(YES)) return NO;
+    return say(@"RadianTweaks is in Radian %@. %@", radianVersion(),
+               relaunch || !radianPID() ? @"Open Settings > Tweaks to use it." : @"Quit and reopen Radian, then open Settings > Tweaks.");
+}
+
+static BOOL purge(void) {
+    for (NSString *folder in env("RADIANTWEAKS_LINK_DIR") ? @[ env("RADIANTWEAKS_LINK_DIR") ]
+                             : @[ @"/opt/homebrew/bin", @"/usr/local/bin", [NSHomeDirectory() stringByAppendingPathComponent:@".local/bin"] ]) {
+        NSString *link = [folder stringByAppendingPathComponent:@"radiantweaks"];
+        NSString *target = [NSFileManager.defaultManager destinationOfSymbolicLinkAtPath:link error:nil];
+        if ([target.stringByStandardizingPath isEqual:inHome(@"bin/radiantweaks")] && !removeItem(link)) return NO;
+    }
+    for (NSString *name in @[ @"bin", @"RadianTweaks.dylib", @"patches.json", @"pristine", @"staged", @"release.plist", @"source-dir", @"safe-mode.plist", @"radianpatch.log", @".lock" ])
+        if (!removeItem(inHome(name))) return NO;
+    [NSUserDefaults.standardUserDefaults removePersistentDomainForName:env("RADIANTWEAKS_DOMAIN") ?: @"com.radiantweaks"];
+    if (rmdir(gHome.fileSystemRepresentation) != 0) printf("Kept %s, because it has other files in it.\n", gHome.UTF8String);
+    return YES;
+}
+
+static BOOL uninstall(BOOL relaunch, BOOL everything) {
+    if (!restore() || !reopen(relaunch)) return NO;
+    say(@"Radian %@ is back to the original.%@", radianVersion(), radianPID() && !relaunch ? @" Quit and reopen Radian to finish." : @"");
+    return !everything || purge();
+}
+
+#pragma mark Updating Radian
+
+/// Radian only updates itself, and only when it's unchanged. So this puts the original back, opens it,
+/// and adds RadianTweaks again once Radian has updated. The new version has been opened by then, which
+/// macOS wants before it accepts any change.
+static BOOL updateRadian(BOOL relaunch) {
+    NSString *before = radianVersion();
+    if (!isPatched()) return fail(@"RadianTweaks isn't in Radian, so Radian updates by itself.");
+    if (!quitRadian() || !restore() || !openRadian()) return NO;
+    say(@"Radian %@ is open without tweaks. Update it as usual, and the tweaks come back by themselves. If there's no update, just quit Radian.", before);
+    unlockHome();
+    int closed = 0;
+    for (int seconds = 0; seconds < 24 * 60 * 60; seconds++) {
+        sleep(1);
+        NSString *now = radianVersion();
+        BOOL open = radianPID() != 0;
+        closed = open ? 0 : closed + 1;
+        if (!now) continue;  // being replaced
+        BOOL updated = ![now isEqual:before];
+        // While it's closed Radian may be installing its update, so give it time before calling it done.
+        if (updated ? !open : closed < (testing() ? 3 : 30)) continue;
+        if (updated) sleep(testing() ? 1 : 5);
+        if (!lockHome() || !patch()) return NO;
+        if (!updated) return say(@"Radian is still %@, and the tweaks are back.", before);
+        if (!reopen(relaunch)) return NO;
+        return say(@"Radian is now %@, and the tweaks are back%@.", now, relaunch ? @"" : @" the next time it opens");
+    }
+    return fail(@"Radian didn't update within a day. Run radiantweaks doctor to put the tweaks back.");
+}
+
+#pragma mark Status
+
+static BOOL status(BOOL online) {
+    NSString *problem;
+    NSDictionary *latest = online ? latestRelease(&problem) : nil;
+    NSDictionary *result = @{
+        @"app" : gApp,
+        @"radian" : radianVersion() ?: NSNull.null,
+        @"patched" : @((BOOL)(isPatched() && exists(inApp(kLink)))),
+        @"open" : @((BOOL)(radianPID() != 0)),
+        @"installed" : installedRelease()[@"tag"] ?: NSNull.null,
+        @"staged" : stagedRelease()[@"tag"] ?: NSNull.null,
+        @"latest" : latest[@"tag"] ?: NSNull.null,
+        @"testedWith" : latest[@"radian"] ?: NSNull.null,
+        @"available" : @((BOOL)isNewRelease(latest)),
+        @"problem" : problem ?: NSNull.null,
+    };
+    NSData *data = [NSJSONSerialization dataWithJSONObject:result options:NSJSONWritingSortedKeys | NSJSONWritingPrettyPrinted | NSJSONWritingWithoutEscapingSlashes error:nil];
+    printf("%.*s\n", (int)data.length, (const char *)data.bytes);
+    return YES;
+}
+
+static const char kUsage[] =
+    "usage: radianpatch <command>\n"
+    "  install [--relaunch]               put RadianTweaks into Radian; --relaunch quits and reopens Radian\n"
+    "  uninstall [--relaunch] [--purge]   put the original Radian back; --purge also deletes RadianTweaks and its settings\n"
+    "  update-radian [--relaunch]         let Radian update itself, then put RadianTweaks back\n"
+    "  self-update                        download the latest RadianTweaks release\n"
+    "  apply [--relaunch]                 install a downloaded release\n"
+    "  status                             what's installed, as JSON\n"
+    "  check                              the same, and whether there's a new release\n"
+    "--wait <pid> waits for that process to quit first.\n"
+    "For tests: RADIANPATCH_HOME, RADIANPATCH_APP, RADIANPATCH_REQUIREMENT, RADIANPATCH_RELEASES, RADIANTWEAKS_DOMAIN, RADIANTWEAKS_LINK_DIR.\n";
+
+static NSString *findRadian(void) {
+    NSString *home = [NSHomeDirectory() stringByAppendingPathComponent:@"Applications/Radian.app"];
+    return !exists(@"/Applications/Radian.app") && exists(home) ? home : @"/Applications/Radian.app";
+}
+
+int main(int argc, const char *argv[]) {
+    @autoreleasepool {
+        signal(SIGPIPE, SIG_IGN);
+        gHome = (env("RADIANPATCH_HOME") ?: [NSHomeDirectory() stringByAppendingPathComponent:@"Library/Application Support/RadianTweaks"]).stringByStandardizingPath;
+        gApp = (env("RADIANPATCH_APP") ?: findRadian()).stringByStandardizingPath;
+        NSString *command = argc > 1 ? @(argv[1]) : @"";
+        NSMutableSet<NSString *> *options = [NSMutableSet set];
+        pid_t pid = 0;
+        BOOL valid = [@[ @"install", @"uninstall", @"update-radian", @"self-update", @"apply", @"status", @"check" ] containsObject:command];
+        for (int i = 2; i < argc; i++) {
+            if (!strcmp(argv[i], "--wait") && i + 1 < argc) pid = atoi(argv[++i]);
+            else if (!strcmp(argv[i], "--relaunch") || !strcmp(argv[i], "--purge")) [options addObject:@(argv[i])];
+            else valid = NO;
+        }
+        if (!valid) return fputs(kUsage, stderr), 2;
+        if ([command isEqual:@"status"]) return !status(NO);
+        if ([command isEqual:@"check"]) return !status(YES);
+        if (geteuid() == 0) return fputs("Don't use sudo. RadianTweaks installs into your own account.\n", stderr), 1;
+
+        // Radian started this and is about to quit, so don't quit with it.
+        if (pid) setsid();
+        if (pid && !waitForQuit(pid, 60)) return !fail(@"Radian didn't quit, so nothing was changed.");
+        if (!lockHome()) return 1;
+        BOOL relaunch = [options containsObject:@"--relaunch"], wasOpen = pid || radianPID(), ok = NO;
+        if ([command isEqual:@"install"]) ok = install(relaunch);
+        if ([command isEqual:@"uninstall"]) ok = uninstall(relaunch, [options containsObject:@"--purge"]);
+        if ([command isEqual:@"update-radian"]) ok = updateRadian(relaunch);
+        if ([command isEqual:@"self-update"]) ok = stageRelease();
+        if ([command isEqual:@"apply"]) ok = applyRelease() && reopen(relaunch);
+        // Radian must come back even when something went wrong after it quit.
+        if (!ok && wasOpen && !radianPID()) openRadian();
+        return !ok;
+    }
+}

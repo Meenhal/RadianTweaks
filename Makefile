@@ -1,47 +1,53 @@
 # Radian is Apple silicon only.
 TARGET := arm64-apple-macos27.0
-HEADERS := $(shell find src/dylib -name '*.h')
+CFLAGS := -target $(TARGET) -fobjc-arc -O2 -Wall -Wextra -Wno-unused-parameter -Isrc/dylib -Ibuild
+SWIFTFLAGS := -target $(TARGET) -swift-version 5 -O -wmo -parse-as-library -module-name RadianTweaks
+FRAMEWORKS := -framework AppKit -framework QuartzCore
+# Where releases come from: the GitHub repo this was cloned from.
+REPO := $(shell git remote get-url origin 2>/dev/null | sed -nE 's,.*github\.com[:/]([^/]+/[^/]+)$$,\1,p' | sed 's/\.git$$//')
+HEADERS := $(shell find src -name '*.h')
 SWIFT := $(shell find src/dylib -name '*.swift')
-OBJC := $(shell find src/dylib -name '*.m')
-CC := clang -target $(TARGET) -fobjc-arc -Wall -Wextra -Wno-unused-parameter -Isrc/dylib -Ibuild
-LINK := swiftc -target $(TARGET) -emit-library -framework AppKit -framework QuartzCore -Xlinker -install_name -Xlinker @rpath/RadianTweaks.dylib
+# Inspect.m drives Settings for scripts/run. Only the test copy gets it.
+DYLIB := $(shell find src/dylib -name '*.m' ! -name Inspect.m)
+OBJS := $(DYLIB:src/dylib/%.m=build/obj/%.o) build/swift.o
+LINK := swiftc -target $(TARGET) -emit-library $(FRAMEWORKS) -Xlinker -install_name -Xlinker @rpath/RadianTweaks.dylib
 
-all: build/radiantweaks build/RadianTweaks.dylib
+all: build/radianpatch build/RadianTweaks.dylib build/patches.json
 
-build/RadianTweaks.dylib: build/swift.o $(OBJC:%.m=build/%.o)
+build/RadianTweaks.dylib: $(OBJS)
 	$(LINK) -o $@ $^
 
 # Also writes the header the Objective-C files use to reach the Swift ones.
-build/swift.o: $(SWIFT) $(HEADERS) Makefile
+build/swift.o: $(SWIFT) $(HEADERS) src/dylib/Swift.h Makefile
 	@mkdir -p build
-	swiftc -target $(TARGET) -swift-version 5 -O -wmo -parse-as-library -module-name RadianTweaks -import-objc-header src/dylib/Core/RT.h \
+	swiftc $(SWIFTFLAGS) -import-objc-header src/dylib/Swift.h -Xcc -Isrc/dylib \
 		-emit-objc-header-path build/RadianTweaks-Swift.h -emit-module-path build/RadianTweaks.swiftmodule -emit-object -o $@ $(SWIFT)
 
-build/%.o: %.m build/swift.o
+build/obj/%.o: src/dylib/%.m build/swift.o
 	@mkdir -p $(@D)
-	$(CC) -O2 -c -o $@ $<
+	clang $(CFLAGS) -c -o $@ $<
 
-build/radiantweaks: src/cli/main.swift Makefile
+# The add-on writes the list of tweaks and exits as it loads, so radianpatch never runs.
+build/patches.json: build/RadianTweaks.dylib build/radianpatch
+	RADIANTWEAKS_MANIFEST=$@ DYLD_INSERT_LIBRARIES=$< build/radianpatch
+
+build/radianpatch: $(wildcard src/radianpatch/*) Makefile
 	@mkdir -p build
-	swiftc -target $(TARGET) -O -o $@ $<
+	clang $(CFLAGS) -DRT_REPO='"$(REPO)"' -framework AppKit -o $@ $(filter %.m,$^)
 
-install: all
-	build/radiantweaks install
+# Everything that runs without Radian.
+check: check-safe-mode check-install check-releases check-update-radian
 
-uninstall: build/radiantweaks
-	build/radiantweaks uninstall
+check-safe-mode: build/safe-mode
+	@$<
+
+check-install check-releases check-update-radian: check-%: build/radianpatch
+	@tests/radianpatch.sh $*
+
+build/safe-mode: tests/safe-mode.m src/dylib/SafeMode/SafeMode.m $(HEADERS)
+	clang $(CFLAGS) -framework AppKit -o $@ $(filter %.m,$^)
 
 clean:
-	rm -rf build
+	rm -rf build cli/target
 
-# The add-on plus dev/Inspect.m, put into the test copy that dev/prepare makes.
-dev: all $(OBJC:%.m=build/dev/%.o) build/dev/dev/Inspect.o
-	@test -d build/dev/support || dev/prepare
-	$(LINK) -o build/dev/support/.new build/swift.o $(filter build/dev/%.o,$^)
-	mv -f build/dev/support/.new build/dev/support/RadianTweaks.dylib
-
-build/dev/%.o: %.m build/swift.o
-	@mkdir -p $(@D)
-	$(CC) -DRT_DEV -O1 -g -c -o $@ $<
-
-.PHONY: all install uninstall clean dev
+.PHONY: all check check-safe-mode check-install check-releases check-update-radian clean
