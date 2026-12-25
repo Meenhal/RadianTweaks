@@ -44,3 +44,7 @@ If an update changes something a tweak needs, that tweak turns itself off and sa
 Radian's copy of the Sparkle framework gets one extra line that loads the add-on, and a signature made on your Mac. Radian's own executable isn't touched, so your access and iCloud keep working. The original framework, the add-on and a log are in `~/Library/Application Support/RadianTweaks`.
 
 The add-on runs inside your browser, and any software running as you could replace it. Only install it if you're fine with that.
+
+## License
+
+[MIT](LICENSE)
