@@ -1,2 +1,4 @@
 build/
+cli/target/
+research/
 .DS_Store
