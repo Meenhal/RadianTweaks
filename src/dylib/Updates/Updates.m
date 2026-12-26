@@ -3,12 +3,14 @@
 static NSString *const kAutoUpdate = @"autoUpdate";
 static BOOL sHandedOff;
 static NSString *sNewerRadian;
+static NSDate *sRadianChecked;
 
 static NSString *TagIn(NSString *file) { return [NSDictionary dictionaryWithContentsOfFile:RTSupport(file)][@"tag"]; }
 NSString *RTInstalledVersion(void) { return TagIn(@"release.plist"); }
 NSString *RTWaitingVersion(void) { return TagIn(@"staged/RadianTweaks/release.plist"); }
 
 NSString *RTNewerRadian(void) { return sNewerRadian; }
+NSDate *RTRadianChecked(void) { return sRadianChecked; }
 
 BOOL RTAutoUpdate(void) { return ![RTDefaults() objectForKey:kAutoUpdate] || [RTDefaults() boolForKey:kAutoUpdate]; }
 
@@ -34,19 +36,16 @@ static BOOL Run(NSArray<NSString *> *arguments, void (^ended)(NSData *output)) {
 
 static NSString *RadianVersion(void) { return [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"]; }
 
-NSDate *RTRadianChecked(void) {
-    NSDictionary *checked = [NSDictionary dictionaryWithContentsOfFile:RTSupport(@"checked.plist")];
-    return [checked[@"radian"] isEqual:RadianVersion()] ? checked[@"date"] : nil;
-}
-
-static void Check(void) {
-    Run(@[ @"check" ], ^(NSData *output) {
+/// "check" also looks for a new RadianTweaks online. "status" only reads what's on this Mac.
+static void Check(NSString *command) {
+    Run(@[ command ], ^(NSData *output) {
         NSDictionary *found = [NSJSONSerialization JSONObjectWithData:output options:0 error:nil];
         if (![found isKindOfClass:NSDictionary.class]) return;
-        NSString *newest = RadianVersion();
-        for (NSString *key in @[ @"radianUpdate", @"testedWith" ])
-            if ([found[key] isKindOfClass:NSString.class] && [found[key] compare:newest options:NSNumericSearch] == NSOrderedDescending) newest = found[key];
-        sNewerRadian = [newest isEqual:RadianVersion()] ? nil : newest;
+        NSNumber *checked = found[@"radianChecked"];
+        NSString *update = found[@"radianUpdate"], *tested = found[@"testedWith"];
+        sRadianChecked = [checked isKindOfClass:NSNumber.class] ? [NSDate dateWithTimeIntervalSince1970:checked.doubleValue] : nil;
+        sNewerRadian = [update isKindOfClass:NSString.class] ? update : nil;
+        if (!sNewerRadian && [tested isKindOfClass:NSString.class] && [tested compare:RadianVersion() options:NSNumericSearch] == NSOrderedDescending) sNewerRadian = tested;
         RTPostStateChanged();
     });
 }
@@ -72,10 +71,11 @@ void RTRelaunchToUpdate(void) { HandOff(@[ @"apply" ]); }
 void RTUpdateRadian(void) { HandOff(@[ @"update-radian" ]); }
 
 void RTInstallUpdates(void) {
-    // Radian asks for its own updates a few seconds after it opens.
-    [NSTimer scheduledTimerWithTimeInterval:20 repeats:NO block:^(NSTimer *timer) { Check(); }];
+    Check(@"status");
+    // Radian asks for its own updates about a second after it opens.
+    [NSTimer scheduledTimerWithTimeInterval:8 repeats:NO block:^(NSTimer *timer) { Check(@"check"); }];
     Download();
-    [NSTimer scheduledTimerWithTimeInterval:24 * 60 * 60 repeats:YES block:^(NSTimer *timer) { Check(); Download(); }];
+    [NSTimer scheduledTimerWithTimeInterval:24 * 60 * 60 repeats:YES block:^(NSTimer *timer) { Check(@"check"); Download(); }];
     [NSNotificationCenter.defaultCenter addObserverForName:NSApplicationWillTerminateNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
         if (!sHandedOff && RTAutoUpdate() && RTWaitingVersion()) Run(@[ @"apply", @"--wait", @(getpid()).stringValue ], nil);
     }];

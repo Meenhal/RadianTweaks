@@ -176,15 +176,16 @@ private struct ButtonValue { var title: String; var destructive = false; var act
         }
         let radian = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
         cards.append(Card(id: "updates", header: "Updates", rows: updates + [
-            Row(id: "radian", title: "Radian \(radian)", control: .button(RTNewerRadian() == nil ? "Check for Updates" : "Relaunch to Update") { RTUpdateRadian() }),
+            Row(id: "radian", title: "Radian \(radian)", control: RTNewerRadian() == nil && RTRadianChecked() != nil ? .value("Up to date")
+                : .button(RTNewerRadian() == nil ? "Check for Updates" : "Relaunch to Update") { RTUpdateRadian() }),
         ], footer: updateNote))
         return cards
     }
 
     private static var updateNote: String {
         if let newer = RTNewerRadian() { return "Radian \(newer) is out. Radian opens without tweaks to install it, and they come back when it’s done." }
-        let checked = RTRadianChecked().map { "Radian was up to date \($0.formatted(.relative(presentation: .named)))." }
-        return (checked ?? "Radian can’t update itself while it has tweaks.") + " Checking reopens Radian for a few seconds."
+        if let checked = RTRadianChecked() { return "Checked \(checked.formatted(.relative(presentation: .named))). Radian checks each time it opens." }
+        return "Radian hasn’t checked for updates in a while. Checking now reopens it for a few seconds."
     }
 
     private static var updates: [Row] {

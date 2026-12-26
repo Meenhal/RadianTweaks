@@ -15,14 +15,15 @@
 The design follows [DiaTweaks](https://github.com/JaceThings/DiaTweaks). It has no license, so don't copy its code. Two things are different because Radian is:
 
 - **Only Sparkle is patched.** Radian's iCloud and keychain access depend on its developer's signature, so its executable has to stay as it is.
-- **Radian updates itself.** It has no public downloads, and only gives updates to an unmodified copy. So `radianpatch update-radian` puts the original back and opens it, then reads the answer Radian saves in its preferences. With no update it patches again right away; with one it waits for Radian to install it first. Don't work around that check.
+- **Radian updates itself.** It has no public downloads, and only gives updates to an unmodified copy. It does ask its developer about a second after it opens, before it has noticed the tweaks, and saves the answer in its preferences. Settings shows that answer. To install an update, `radianpatch update-radian` puts the original back, opens it and waits for a new answer. With no update it patches again right away; with one it waits for Radian to install it first. Don't work around that check, and don't make Radian ask again once it has stopped.
 
 ## Adding a tweak
 
 `make patch NAME=HideFooButton` starts one in `src/dylib/Patches`. It then has a switch in Settings, a place in `radiantweaks list` and in the tests.
 
 - To hide something, set `.hides` to its view class. To find that, run `defaults write com.radiantweaks devTools -bool YES`, reopen Radian and choose **Help > RadianTweaks: Copy View Tree**.
-- For anything else, add hooks with `RTHook` in `.install`, change open windows in `.apply`, and list the classes it needs in `.classes`. Give it a `.verify` that looks at Radian's views, not at your own hooks.
+- For anything else, add hooks with `RTHook` in `.install`, change open windows in `.apply`, and list the classes it needs in `.classes`. If it needs something that isn't a class, check for that in `.available`. Give it a `.verify` that looks at Radian's views, not at your own hooks.
+- To change a value Radian passes to its SwiftUI views, use `RTChangeEnvironment`. `HideModifiedWarning` does.
 - Radian's class names go in `StdPatch/Radian.h`.
 
 ## Testing

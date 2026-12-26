@@ -29,14 +29,17 @@ static NSDictionary *dictionary(NSData *data) {
     return [value isKindOfClass:NSDictionary.class] ? value : nil;
 }
 
-/// What the answer says, or AnswerNone if it doesn't look like one. Then nothing is assumed from it.
-static Answer meaning(NSData *data, NSString **update) {
+static NSDictionary *contents(NSData *data) {
     NSString *payload = dictionary(data)[@"payload"];
-    if (![payload isKindOfClass:NSString.class]) return AnswerNone;
+    if (![payload isKindOfClass:NSString.class]) return nil;
     payload = [[payload stringByReplacingOccurrencesOfString:@"-" withString:@"+"] stringByReplacingOccurrencesOfString:@"_" withString:@"/"];
     payload = [payload stringByPaddingToLength:(payload.length + 3) / 4 * 4 withString:@"=" startingAtIndex:0];
-    NSDictionary *answer = dictionary([[NSData alloc] initWithBase64EncodedString:payload options:0]);
-    id found = answer[@"update"];
+    return dictionary([[NSData alloc] initWithBase64EncodedString:payload options:0]);
+}
+
+/// What the answer says, or AnswerNone if it doesn't look like one. Then nothing is assumed from it.
+static Answer meaning(NSData *data, NSString **update) {
+    id found = contents(data)[@"update"];
     if (found == NSNull.null) return AnswerCurrent;
     if (![found isKindOfClass:NSDictionary.class]) return AnswerNone;
     if ([found[@"version"] isKindOfClass:NSString.class]) *update = found[@"version"];
@@ -45,7 +48,22 @@ static Answer meaning(NSData *data, NSString **update) {
 
 NSString *answeredUpdate(void) {
     NSString *update;
-    return meaning(decision(), &update) == AnswerUpdate ? update : nil;
+    NSData *last = decision();
+    if (meaning(last, &update) != AnswerUpdate || !update) return nil;
+    NSComparisonResult newer = [update compare:infoValue(@"CFBundleShortVersionString") ?: @"" options:NSNumericSearch];
+    // A security update can have the same version and a higher build.
+    id build = contents(last)[@"update"][@"build"];
+    if (newer == NSOrderedSame && [build isKindOfClass:NSNumber.class]) newer = [[build stringValue] compare:infoValue(@"CFBundleVersion") ?: @"" options:NSNumericSearch];
+    return newer == NSOrderedDescending ? update : nil;
+}
+
+NSDate *answered(void) {
+    NSString *update;
+    NSData *last = decision();
+    NSDictionary *answer = contents(last);
+    id came = answer[@"issuedAt"], expires = answer[@"expiresAt"];
+    if (meaning(last, &update) == AnswerNone || ![came isKindOfClass:NSNumber.class] || ![expires isKindOfClass:NSNumber.class]) return nil;
+    return [expires doubleValue] > NSDate.date.timeIntervalSince1970 ? [NSDate dateWithTimeIntervalSince1970:[came doubleValue]] : nil;
 }
 
 Answer waitForAnswer(NSString **update) {

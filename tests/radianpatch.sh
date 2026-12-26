@@ -60,7 +60,7 @@ mkdir -p $RADIANPATCH_HOME/bin $RADIANTWEAKS_LINK_DIR; addon one $RADIANPATCH_HO
 # What Radian saves when its developer answers: whether there's an update.
 asked() { ((++asks)); defaults write $RADIANPATCH_ANSWERS updates.lastAttempt -date "$(date -u -v+${asks}M '+%F %T +0000')"; }
 answer() {
-  asked; local payload=$(printf '{"issuedAt":%s,"update":%s}' $asks "$1" | base64 | tr '+/' '-_' | tr -d '=')
+  asked; local now=$(( $(date +%s) + asks )); local payload=$(printf '{"issuedAt":%s,"expiresAt":%s,"update":%s}' $now $((now + ${2:-172800})) "$1" | base64 | tr '+/' '-_' | tr -d '=')
   defaults write $RADIANPATCH_ANSWERS updates.decision -data $(printf '{"payload":"%s"}' $payload | xxd -p | tr -d '\n')
 }
 close() { pkill -f "/${work:t}/Radian.app/"; }
@@ -101,7 +101,16 @@ releases)
   ok "a damaged download is refused" '! $patch self-update 2>/dev/null && [[ $(value installed) == v2 && ! -e $RADIANPATCH_HOME/staged/RadianTweaks ]]'
   ;;
 check-radian)
-  $patch install >/dev/null; $RADIANPATCH_APP/Contents/MacOS/Radian & disown; sleep 0.5
+  $patch install >/dev/null
+  ok "Radian's last answer is enough to know it's the newest" '[[ $(value radianChecked) == <-> ]] && ! value radianUpdate >/dev/null 2>&1'
+  answer '{"version":"1.0","build":11}'
+  ok "an update with the same version counts" '[[ $(value radianUpdate) == 1.0 ]]'
+  answer '{"version":"1.0","build":10}'
+  ok "but not the one Radian already has" '! value radianUpdate >/dev/null 2>&1'
+  answer null -1000
+  ok "an old answer doesn't count" '! value radianChecked >/dev/null 2>&1'
+
+  $RADIANPATCH_APP/Contents/MacOS/Radian & disown; sleep 0.5
 
   begin
   ok "the original opens to check" '[[ $(value patched) == false && $(value open) == true ]]'

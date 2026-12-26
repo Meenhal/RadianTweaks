@@ -29,7 +29,7 @@ The tweaks are in **Radian > Settings > Tweaks**. If macOS blocks the install, t
 
 ## Updating
 
-**Radian** doesn't update while it has tweaks in it. Press **Check for Updates** in **Settings > Tweaks**: Radian reopens without tweaks for a few seconds and checks. If it's the newest, it comes straight back with your tweaks. If there's an update, install it as usual, and the tweaks come back by themselves.
+**Radian** doesn't update while it has tweaks in it. It still checks each time it opens, and **Settings > Tweaks** shows whether it's up to date. When there's an update, press **Relaunch to Update**: Radian reopens without tweaks, you install the update as usual, and the tweaks come back by themselves.
 
 **RadianTweaks** updates by itself when Radian quits, unless you built it from source. Then it's `git pull && ./install.sh`.
 

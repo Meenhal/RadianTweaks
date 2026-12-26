@@ -93,7 +93,7 @@ static BOOL purge(void) {
         NSString *target = [NSFileManager.defaultManager destinationOfSymbolicLinkAtPath:link error:nil];
         if ([target.stringByStandardizingPath isEqual:inHome(@"bin/radiantweaks")] && !removeItem(link)) return NO;
     }
-    for (NSString *name in @[ @"bin", @"RadianTweaks.dylib", @"patches.json", @"pristine", @"staged", @"release.plist", @"checked.plist", @"source-dir", @"safe-mode.plist", @"radianpatch.log", @".lock" ])
+    for (NSString *name in @[ @"bin", @"RadianTweaks.dylib", @"patches.json", @"pristine", @"staged", @"release.plist", @"source-dir", @"safe-mode.plist", @"radianpatch.log", @".lock" ])
         if (!removeItem(inHome(name))) return NO;
     [NSUserDefaults.standardUserDefaults removePersistentDomainForName:env("RADIANTWEAKS_DOMAIN") ?: @"com.radiantweaks"];
     if (rmdir(gHome.fileSystemRepresentation) != 0) printf("Kept %s, because it has other files in it.\n", gHome.UTF8String);
@@ -112,11 +112,6 @@ static BOOL uninstall(BOOL relaunch, BOOL everything) {
 /// Dock, this is asked to stop too, and the tweaks have to come back first.
 static volatile sig_atomic_t sHurry;
 static void hurry(int signal) { sHurry = 1; }
-
-/// Settings shows when Radian was last checked.
-static void rememberCheck(void) {
-    [@{ @"date" : NSDate.date, @"radian" : infoValue(@"CFBundleShortVersionString") ?: @"" } writeToURL:[NSURL fileURLWithPath:inHome(@"checked.plist")] error:nil];
-}
 
 static BOOL backWithTweaks(NSString *news) {
     if (!testing()) sleep(2);  // let Radian finish bringing back its windows before it saves them again
@@ -159,7 +154,7 @@ static BOOL updateRadian(BOOL relaunch) {
     if (!quitRadian() || !restore() || !openRadian()) return NO;
     say(@"Checking for a new Radian...");
     switch (waitForAnswer(&update)) {
-        case AnswerCurrent: rememberCheck(); return backWithTweaks([NSString stringWithFormat:@"Radian %@ is the newest.", before]);
+        case AnswerCurrent: return backWithTweaks([NSString stringWithFormat:@"Radian %@ is the newest.", before]);
         case AnswerFailed: return backWithTweaks(@"Radian couldn't check for updates. Try again later.");
         case AnswerUpdate: say(@"Radian %@ is out. Install it in Radian, and the tweaks come back by themselves.", update ?: @""); break;
         case AnswerNone: if (radianPID()) say(@"Radian is open without tweaks. If it has an update, install it. If not, quit Radian. The tweaks come back either way."); break;
@@ -170,7 +165,6 @@ static BOOL updateRadian(BOOL relaunch) {
     if (updated && !sHurry) sleep(testing() ? 1 : 5);
     if (!lockHome() || !patch()) return NO;
     if (!updated) return say(@"Radian is still %@, and the tweaks are back.", before);
-    rememberCheck();
     if (!reopen(relaunch && !sHurry)) return NO;
     return say(@"Radian is now %@, and the tweaks are back%@.", radianVersion(), relaunch ? @"" : @" the next time it opens");
 }
@@ -189,6 +183,7 @@ static BOOL status(BOOL online) {
         @"staged" : stagedRelease()[@"tag"] ?: NSNull.null,
         @"latest" : latest[@"tag"] ?: NSNull.null,
         @"radianUpdate" : answeredUpdate() ?: NSNull.null,
+        @"radianChecked" : answered() ? @(answered().timeIntervalSince1970) : NSNull.null,
         @"testedWith" : latest[@"radian"] ?: NSNull.null,
         @"available" : @((BOOL)isNewRelease(latest)),
         @"problem" : problem ?: NSNull.null,

@@ -12,7 +12,7 @@ NSString *RTWaitingVersion(void);
 /// A newer Radian, or nil. It's known from Radian's last answer about updates, or because RadianTweaks
 /// has been tested with it.
 NSString *RTNewerRadian(void);
-/// When this Radian was last found to be the newest, or nil.
+/// When Radian last got an answer about updates, or nil if that's too long ago to count.
 NSDate *RTRadianChecked(void);
 
 BOOL RTAutoUpdate(void);
