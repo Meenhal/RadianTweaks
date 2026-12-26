@@ -144,6 +144,8 @@ import AppKit
                     let header = section["header"]!.get(String?.self) ?? nil, info = row["info"]!.get(String?.self) ?? nil
                     settings.append(Setting(pages: pages, name: place, place: Words(place), section: section["id"]!.get()!, row: id, title: Words(title), known: Words(known),
                                             other: Words(([header, info].compactMap(\.self) + choices).joined(separator: " ")), link: link, isMinor: pages.count > 1 && ["shortcut", "none", "link"].contains(kind)))
+                    // Radian only has a page while the one it's opened from is there too.
+                    if let link, opener[link] == nil { opener[link] = pages + [link] }
                     // Below these are websites, and there can be thousands.
                     if pages.count == 1, pages[0].last != "websites", let link {
                         links.append((pages + [link], place + " › " + title))
