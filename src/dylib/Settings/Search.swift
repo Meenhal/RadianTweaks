@@ -29,6 +29,7 @@ import AppKit
     private static var query = ""
     private static var before: [[String]] = []           // what was open
     private static var settings: [Setting] = []          // all of them, while searching
+    private static var typos = Typos([])                 // fixes them with the words in all of those
     private static var best: [String]?                   // the page to open for Return
     private static var opener: [[String]: [[String]]] = [:]  // the pages to open to get to one
 
@@ -60,7 +61,7 @@ import AppKit
         }
     }
 
-    private static func stop() { (query, settings, best) = ("", [], nil) }
+    private static func stop() { (query, settings, typos, best) = ("", [], Typos([]), nil) }
 
     /// Opens the page of the best result.
     static func openBest(in controller: NSObject) {
@@ -98,7 +99,10 @@ import AppKit
             return shown.elements.last.flatMap { $0["id"]!["path"]!.get() == pages.last ? $0 : nil }
         }
 
-        if settings.isEmpty { settings = index(tabs, page) }
+        if settings.isEmpty {
+            settings = index(tabs, page)
+            typos = Typos(settings.flatMap { $0.title.all + $0.known.all + $0.other.all + $0.place.all } + tabs.flatMap { Words(words[$0.path.last!] ?? "").all })
+        }
         var result = results(tabs, page, like: template).map { [$0] } ?? []
         var opened = [path], from: [[String]] = []
         for next in open.dropFirst() {
@@ -153,9 +157,20 @@ import AppKit
         return settings
     }
 
+    /// The words to look for. One that isn't anywhere is probably a typing mistake.
+    private static func wanted(_ sidebar: [SidebarPage]) -> Words {
+        let search = Words(query), tabs = sidebar.map(words)
+        let fixed = search.all.map { word in
+            let isKnown = tabs.contains { $0.starts(word) } || settings.contains { points($0, word) != nil || $0.place.starts(word) }
+            return isKnown ? word : typos.fix(word) ?? word
+        }
+        return fixed == search.all ? search : Words(fixed.joined(separator: " "))
+    }
+
+    private static func words(_ tab: SidebarPage) -> Words { Words(tab.title + " " + (words[tab.path.last!] ?? "")) }
+
     /// The best match of each page decides where that page goes, and rows keep Radian's order.
-    private static func found() -> [(pages: [[String]], settings: [Setting])] {
-        let search = Words(query)
+    private static func found(_ search: Words) -> [(pages: [[String]], settings: [Setting])] {
         let matches = settings.enumerated().compactMap { index, setting in score(setting, search).map { (index, setting, $0) } }
             .sorted { ($0.2, $1.0) > ($1.2, $0.0) }.prefix(most)
         var order: [[[String]]] = []
@@ -169,19 +184,20 @@ import AppKit
         for word in search.all {
             let isPlace = setting.place.starts(word)
             if isPlace { score += 8 }
-            if setting.title.starts(word) { score += 10; isNamed = true }
-            else if setting.known.starts(word) { score += 9; isNamed = true }
-            else if setting.title.contains(word) { score += 6; isNamed = true }
-            else if setting.other.starts(word) { score += 4; isNamed = true }
+            if let points = points(setting, word) { score += points; isNamed = true }
             else if !isPlace { return nil }
         }
         return isNamed ? score - (setting.isMinor ? 5 : setting.link != nil ? 1 : 0) : nil
     }
 
+    private static func points(_ setting: Setting, _ word: String) -> Int? {
+        setting.title.starts(word) ? 10 : setting.known.starts(word) ? 9 : setting.title.contains(word) ? 6 : setting.other.starts(word) ? 4 : nil
+    }
+
     private static func results(_ sidebar: [SidebarPage], _ page: ([[String]]) -> Value?, like template: Value) -> Value? {
         let icon = Icons.icon(of: RTPatchNamed("settingsSearch")!)
-        let search = Words(query), tabs = sidebar.filter { tab in search.all.allSatisfy { Words(tab.title + " " + (words[tab.path.last!] ?? "")).starts($0) } }
-        let found = found()
+        let search = wanted(sidebar), tabs = sidebar.filter { tab in search.all.allSatisfy(words(tab).starts) }
+        let found = found(search)
         let top = found.first.flatMap { page in page.settings.max { score($0, search) ?? 0 < score($1, search) ?? 0 } }
         best = tabs.first?.path ?? top?.link ?? top?.pages.last
         var cards = [Card]()
