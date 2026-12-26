@@ -9,6 +9,7 @@
 | `src/dylib/Patches` | The tweaks, one folder each |
 | `src/dylib/Settings` | Adds the Tweaks page to the pages Radian draws |
 | `src/dylib/SafeMode`, `Updates`, `Test`, `DevTools` | What their names say |
+| `src/passkey` | Asks Safari for a passkey, for the Passkeys tweak |
 | `src/radianpatch` | Puts the add-on into Radian, takes it out, and handles updates |
 | `cli` | The `radiantweaks` command |
 
@@ -24,6 +25,7 @@ The design follows [DiaTweaks](https://github.com/JaceThings/DiaTweaks). It has 
 - To hide something, set `.hides` to its view class. To find that, run `defaults write com.radiantweaks devTools -bool YES`, reopen Radian and choose **Help > RadianTweaks: Copy View Tree**.
 - For anything else, add hooks with `RTHook` in `.install`, change open windows in `.apply`, and list the classes it needs in `.classes`. If it needs something that isn't a class, check for that in `.available`. Give it a `.verify` that looks at Radian's views, not at your own hooks.
 - To change a value Radian passes to its SwiftUI views, use `RTChangeEnvironment`. `HideModifiedWarning` does.
+- To run a script in web pages, use `RTInstallPageScript`. `Passkeys` does. Pages can send it anything, so check what arrives, and ask `findOrigin:` which site it's from.
 - Radian's class names go in `StdPatch/Radian.h`.
 
 ## Testing

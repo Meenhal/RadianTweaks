@@ -11,7 +11,8 @@ static NSString *const kZip = @"RadianTweaks.zip", *const kStaged = @"staged/Rad
 /// radianpatch never works with an old list.
 static NSArray<NSArray<NSString *> *> *files(void) {
     return @[ @[ @"RadianTweaks.dylib", @"RadianTweaks.dylib" ], @[ @"patches.json", @"patches.json" ],
-              @[ @"radiantweaks", @"bin/radiantweaks" ], @[ @"radianpatch", @"bin/radianpatch" ], @[ kInfo, kInfo ] ];
+              @[ @"radiantweaks", @"bin/radiantweaks" ], @[ @"radianpatch", @"bin/radianpatch" ],
+              @[ @"safari-passkey", @"bin/safari-passkey" ], @[ kInfo, kInfo ] ];
 }
 
 NSDictionary *installedRelease(void) { return [NSDictionary dictionaryWithContentsOfFile:inHome(kInfo)]; }

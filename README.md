@@ -14,6 +14,17 @@ The tweaks are in **Radian > Settings > Tweaks**. If macOS blocks the install, t
 
 Every tweak starts off, except **Hide Modified Warning**. Radian shows a warning in its toolbar when it has been changed, and RadianTweaks changes it, so that one starts on. Turn it off to see the warning.
 
+## Passkeys
+
+Apple only lets browsers it has approved use passkeys, and Radian isn't one yet. With **Passkeys** on, a small Safari window asks for them instead, with your passkeys from Apple Passwords. If Safari wasn't open, it closes again afterwards.
+
+It needs two things turned on, and tells you if one is missing:
+
+- **Allow JavaScript from Apple Events**, in Safari's settings under **Developer**. That tab shows up after you turn on **Advanced > Show features for web developers**. Any app you allow to control Safari can then run scripts on its pages.
+- Radian's permission to control Safari, which macOS asks for the first time.
+
+Suggesting passkeys while you type in a field, and passkeys in a frame inside another site, don't work. If you have an extension that does the same thing, turn it off.
+
 ## The `radiantweaks` command
 
 `install.sh` also adds this if you have [Rust](https://rustup.rs). Changes show up in Radian straight away.

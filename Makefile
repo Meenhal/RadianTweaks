@@ -10,12 +10,15 @@ SWIFT := $(shell find src/dylib -name '*.swift')
 # Inspect.m drives Settings for scripts/run. Only the test copy gets it.
 DYLIB := $(shell find src/dylib -name '*.m' ! -name Inspect.m)
 OBJS := $(DYLIB:src/dylib/%.m=build/obj/%.o) build/swift.o
-LINK := swiftc -target $(TARGET) -emit-library $(FRAMEWORKS) -Xlinker -install_name -Xlinker @rpath/RadianTweaks.dylib
+# Scripts for web pages go into the binaries as they are.
+PAGE := src/dylib/Patches/Passkeys/page.js
+embed = -Xlinker -sectcreate -Xlinker __TEXT -Xlinker $1 -Xlinker $2
+LINK := swiftc -target $(TARGET) -emit-library $(FRAMEWORKS) -Xlinker -install_name -Xlinker @rpath/RadianTweaks.dylib $(call embed,__passkeys_js,$(PAGE))
 
-all: build/radianpatch build/RadianTweaks.dylib build/patches.json
+all: build/radianpatch build/safari-passkey build/RadianTweaks.dylib build/patches.json
 
-build/RadianTweaks.dylib: $(OBJS)
-	$(LINK) -o $@ $^
+build/RadianTweaks.dylib: $(OBJS) $(PAGE)
+	$(LINK) -o $@ $(OBJS)
 
 # Also writes the header the Objective-C files use to reach the Swift ones.
 build/swift.o: $(SWIFT) $(HEADERS) src/dylib/Swift.h Makefile
@@ -34,6 +37,10 @@ build/patches.json: build/RadianTweaks.dylib build/radianpatch
 build/radianpatch: $(wildcard src/radianpatch/*) Makefile
 	@mkdir -p build
 	clang $(CFLAGS) -DRT_REPO='"$(REPO)"' -framework AppKit -o $@ $(filter %.m,$^)
+
+build/safari-passkey: src/passkey/main.swift src/passkey/safari.js Makefile
+	@mkdir -p build
+	swiftc -target $(TARGET) -swift-version 5 -O $(call embed,__safari_js,src/passkey/safari.js) -o $@ $<
 
 # Everything that runs without Radian.
 check: check-patches check-cli check-safe-mode check-install check-releases check-check-radian check-update-radian
@@ -58,8 +65,8 @@ test: all build/Inspect.dylib
 	./test.sh
 
 # The add-on with src/dylib/DevTools/Inspect.m, for scripts/inspect.
-build/Inspect.dylib: $(OBJS) build/obj/DevTools/Inspect.o
-	$(LINK) -o $@ $^
+build/Inspect.dylib: $(OBJS) build/obj/DevTools/Inspect.o $(PAGE)
+	$(LINK) -o $@ $(filter %.o,$^)
 
 # make patch NAME=HideFooButton
 patch:

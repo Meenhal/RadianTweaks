@@ -25,6 +25,7 @@ put() { cp "$1" "$home/.new" && mv -f "$home/.new" "$home/$2"; }
 put build/RadianTweaks.dylib RadianTweaks.dylib
 put build/patches.json patches.json
 put build/radianpatch bin/radianpatch
+put build/safari-passkey bin/safari-passkey
 [ -z "$command" ] || put "$command" bin/radiantweaks
 rm -rf "$home/release.plist" "$home/staged"  # this is a build from source now
 xattr -dr com.apple.quarantine "$home" 2>/dev/null || true
