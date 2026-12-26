@@ -70,7 +70,7 @@ static void Film(NSView *root, NSMutableString *out) {
 }
 
 static void Scroll(NSView *view, CGFloat y) {
-    if ([view isKindOfClass:NSClipView.class] && view.window && NSWidth(view.frame) > 300) {
+    if ([view isKindOfClass:NSClipView.class] && [view.superview isKindOfClass:NSScrollView.class] && NSWidth(view.frame) > 300) {
         [(NSClipView *)view scrollToPoint:NSMakePoint(0, y)];
         [(NSScrollView *)view.superview reflectScrolledClipView:(NSClipView *)view];
     }
