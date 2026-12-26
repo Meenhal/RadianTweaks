@@ -53,10 +53,35 @@ enum Motion {
     private func place(in column: NSView) {
         guard let footer = RTObject(column, "footer") as? NSView else { return }
         let height = PlayerView.tallest + Self.above
-        let frame = NSRect(x: 0, y: footer.frame.minY - height, width: column.bounds.width, height: height)
+        // The buttons are only there in Compact. Swipe Between Spaces has its dots in the same place.
+        let hasButtons = spaces.flatMap { RTObject($0, "state") }.map { RTBool($0, "_compact") } ?? true
+        let bottom = hasButtons || column.subviews.contains { $0 is RTSpaceDots } ? footer.frame.minY : column.bounds.maxY - Self.margin
+        let frame = NSRect(x: 0, y: bottom - height, width: column.bounds.width, height: height)
         if self.frame != frame { self.frame = frame }
+        let below = column.bounds.maxY - bottom
+        if let old = self.below, old != below { slide(from: below - old) }
+        self.below = below
         let width = max(0, frame.width - 2 * Self.margin)
         if state.width != width { state.width = width }
+    }
+
+    private var below: CGFloat?  // the room under it
+
+    /// Compact's buttons come and go below it.
+    private func slide(from distance: CGFloat) {
+        guard let layer, isShown, window?.isVisible == true, !Motion.isReduced else { return }
+        // It can still be on its way from the last time.
+        let now = layer.animation(forKey: "RTSlide") == nil ? 0 : layer.presentation()?.value(forKeyPath: "transform.translation.y") as? CGFloat ?? 0
+        let animation = CASpringAnimation(perceptualDuration: Motion.spring.response, bounce: 0.1)
+        animation.keyPath = "transform.translation.y"
+        animation.isAdditive = true
+        animation.fromValue = distance + now
+        animation.toValue = 0
+        animation.duration = animation.settlingDuration
+        // On the way down, Radian takes a moment to put its buttons away.
+        if distance < 0 { animation.beginTime = layer.convertTime(CACurrentMediaTime(), from: nil) + 0.24 }
+        animation.fillMode = .backwards
+        layer.add(animation, forKey: "RTSlide")
     }
 
     private init(_ spaces: NSView) {
