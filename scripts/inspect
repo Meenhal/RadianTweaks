@@ -4,7 +4,7 @@
 # (Settings), <name>-browser.png and <name>.txt (every view).
 #   shot:<file>     saves build/test/<file>.png at that point
 #   click:<x>,<y>   clicks in the browser window
-#   open:<url>      opens a page
+#   open:<urls>     opens pages
 #   film:<row>      switches to a row and records the animation
 #   key:up key:down window:close appearance scroll:<points>
 #   menu:<title>    chooses a menu item

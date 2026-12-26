@@ -17,6 +17,11 @@ void RTInstallHide(RTPatch *patch) {
     }));
 }
 
+CATransform3D RTShrunk(CALayer *layer) {
+    CGFloat x = (0.5 - layer.anchorPoint.x) * NSWidth(layer.bounds), y = (0.5 - layer.anchorPoint.y) * NSHeight(layer.bounds);
+    return CATransform3DTranslate(CATransform3DScale(CATransform3DMakeTranslation(x, y, 0), 0.94, 0.94, 1), -x, -y, 0);
+}
+
 /// Fades and shrinks a little, or the other way around.
 static void Fade(NSView *view, BOOL hide) {
     CALayer *layer = view.layer, *now = layer.presentationLayer;
@@ -24,9 +29,7 @@ static void Fade(NSView *view, BOOL hide) {
     CATransform3D size = now ? now.transform : CATransform3DIdentity;
     view.alphaValue = hide ? 0 : 1;
     if (!layer || !view.window.visible || opacity == layer.opacity) return;
-    // Around its middle.
-    CGFloat x = (0.5 - layer.anchorPoint.x) * NSWidth(layer.bounds), y = (0.5 - layer.anchorPoint.y) * NSHeight(layer.bounds);
-    CATransform3D small = CATransform3DTranslate(CATransform3DScale(CATransform3DMakeTranslation(x, y, 0), 0.94, 0.94, 1), -x, -y, 0);
+    CATransform3D small = RTShrunk(layer);
     CABasicAnimation *fade = [CABasicAnimation animationWithKeyPath:@"opacity"], *scale = [CABasicAnimation animationWithKeyPath:@"transform"];
     fade.fromValue = @(opacity);
     scale.fromValue = [NSValue valueWithCATransform3D:!hide && opacity == 0 ? small : size];

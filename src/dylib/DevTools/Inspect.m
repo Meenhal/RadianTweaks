@@ -2,7 +2,7 @@
 //   RT_DUMP   output file
 //   RT_LIGHT  set for light mode
 //   RT_STEPS  names to press in order, separated by "|". key:up and key:down press an arrow key.
-//             click:<x>,<y> clicks in the browser window. open:<url> opens a page. menu:<title> chooses a menu item. drag:A>B drags tab A to tab B, or use a
+//             click:<place> clicks in the browser window, film:<name or url> records what that moves. open:<urls> opens pages. menu:<title> chooses a menu item. drag:A>B drags tab A to tab B, or use a
 //             place like C+10 or 80,200. tabs writes down their order.
 //             window:close closes Settings, which then opens again. appearance switches light and dark.
 #import "DevTools/DevTools.h"
@@ -77,19 +77,6 @@ static void Scroll(NSView *view, CGFloat y) {
     for (NSView *sub in view.subviews) Scroll(sub, y);
 }
 
-/// "x,y" from the top left of the browser window.
-static void Click(NSString *place) {
-    NSPoint point = NSPointFromString([NSString stringWithFormat:@"{%@}", place]);
-    for (NSWindow *window in NSApp.windows) {
-        if (!window.visible || ![NSStringFromClass(window.class) containsString:@"SwitchTrackingWindow"]) continue;
-        point.y = NSHeight(window.frame) - point.y;
-        for (NSNumber *type in @[ @(NSEventTypeLeftMouseDown), @(NSEventTypeLeftMouseUp) ])
-            [NSApp postEvent:[NSEvent mouseEventWithType:type.unsignedIntegerValue location:point modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime
-                windowNumber:window.windowNumber context:nil eventNumber:0 clickCount:1 pressure:1] atStart:NO];
-        return;
-    }
-}
-
 /// The tabs in the sidebar, from top to bottom.
 static NSArray<NSView *> *Tabs(void) {
     NSMutableArray *tabs = [NSMutableArray array];
@@ -109,6 +96,8 @@ static NSPoint PlaceNamed(NSString *place) {
         NSPoint point = NSPointFromString([NSString stringWithFormat:@"{%@}", place]);
         return NSMakePoint(point.x, NSHeight(BrowserWindow().frame) - point.y);
     }
+    if ([place isEqual:@"Add Tab"])
+        for (NSView *button in RTViews(RTRadianAddTabRow)) if (button.window == BrowserWindow()) return [button convertPoint:NSMakePoint(NSMidX(button.bounds), NSMidY(button.bounds)) toView:nil];
     NSScanner *scanner = [NSScanner scannerWithString:place];
     NSString *name = place;
     double below = 0;
@@ -121,6 +110,13 @@ static NSPoint PlaceNamed(NSString *place) {
         }
     [problems appendFormat:@"RT: no tab %@\n", name];
     return NSZeroPoint;
+}
+
+static void Click(NSString *place) {
+    NSPoint point = PlaceNamed(place);
+    for (NSNumber *type in @[ @(NSEventTypeLeftMouseDown), @(NSEventTypeLeftMouseUp) ])
+        [NSApp postEvent:[NSEvent mouseEventWithType:type.unsignedIntegerValue location:point modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime
+            windowNumber:BrowserWindow().windowNumber context:nil eventNumber:0 clickCount:1 pressure:1] atStart:NO];
 }
 
 /// From one place to the next, "a>b>c", and lets go at the last one.
@@ -200,11 +196,13 @@ __attribute__((constructor)) static void Inspect(void) {
             tries = 0;
         }
         else if ([names.firstObject hasPrefix:@"open:"])
-            [NSApp.delegate application:NSApp openURLs:@[ [NSURL URLWithString:[names.firstObject substringFromIndex:5]] ]];
+            for (NSString *url in [[names.firstObject substringFromIndex:5] componentsSeparatedByString:@" "]) [NSApp.delegate application:NSApp openURLs:@[ [NSURL URLWithString:url] ]];
         else if ([names.firstObject hasPrefix:@"scroll:"]) Scroll(window.contentView, [[names.firstObject substringFromIndex:7] doubleValue]);
         else if ([names.firstObject hasPrefix:@"film:"]) {
-            Press(window.contentView, [names.firstObject substringFromIndex:5]);
+            NSString *name = [names.firstObject substringFromIndex:5];
             Film(window.contentView, problems);
+            if ([name hasPrefix:@"http"]) [NSApp.delegate application:NSApp openURLs:@[ [NSURL URLWithString:name] ]];
+            else if (!Press(window.contentView, name) && !Press(BrowserWindow().contentView, name)) [problems appendFormat:@"RT: nothing called %@\n", name];
         } else if ([names.firstObject isEqual:@"appearance"]) {
             BOOL dark = [NSApp.appearance.name isEqual:NSAppearanceNameDarkAqua];
             NSApp.appearance = [NSAppearance appearanceNamed:dark ? NSAppearanceNameAqua : NSAppearanceNameDarkAqua];
