@@ -7,7 +7,7 @@ use serde_json::{Map, Value};
 use crate::{prefs, tweaks};
 
 pub fn export(path: Option<PathBuf>) -> Result<()> {
-    let on: Map<String, Value> = tweaks::all()?.into_iter().map(|tweak| { let on = prefs::get(&tweak.key); (tweak.key, on.into()) }).collect();
+    let on: Map<String, Value> = tweaks::all()?.into_iter().map(|tweak| { let on = tweak.is_on(); (tweak.key, on.into()) }).collect();
     let text = serde_json::to_string_pretty(&serde_json::json!({ "tweaks": on }))? + "\n";
     let Some(path) = path else { print!("{text}"); return Ok(()) };
     fs::write(&path, text).with_context(|| format!("Can't write {}", path.display()))?;

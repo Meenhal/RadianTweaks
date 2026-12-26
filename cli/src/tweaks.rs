@@ -4,12 +4,20 @@ use serde::Deserialize;
 use crate::{patch, prefs};
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Tweak {
     pub key: String,
     title: String,
     detail: String,
     section: String,
+    on_by_default: bool,
 }
+
+impl Tweak {
+    pub fn is_on(&self) -> bool { prefs::get(&self.key).unwrap_or(self.on_by_default) }
+}
+
+fn paused() -> bool { prefs::get("paused").unwrap_or(false) }
 
 #[derive(Deserialize)]
 struct Manifest { patches: Vec<Tweak> }
@@ -32,13 +40,13 @@ fn find<'a>(all: &'a [Tweak], names: &[String]) -> Result<Vec<&'a Tweak>> {
 
 pub fn list() -> Result<()> {
     let mut section = String::new();
-    if prefs::get("paused") { println!("Every tweak is off until `radiantweaks resume`.\n") }
+    if paused() { println!("Every tweak is off until `radiantweaks resume`.\n") }
     for tweak in all()? {
         if tweak.section != section {
             if !section.is_empty() { println!() }
             println!("{}", tweak.section);
         }
-        println!("  {} {:<28} {}", if prefs::get(&tweak.key) { "●" } else { "○" }, tweak.title, tweak.detail);
+        println!("  {} {:<28} {}", if tweak.is_on() { "●" } else { "○" }, tweak.title, tweak.detail);
         section = tweak.section;
     }
     Ok(())
@@ -47,11 +55,11 @@ pub fn list() -> Result<()> {
 pub fn set(names: &[String], choose: impl Fn(bool) -> bool) -> Result<()> {
     let all = all()?;
     for tweak in find(&all, names)? {
-        let on = choose(prefs::get(&tweak.key));
+        let on = choose(tweak.is_on());
         prefs::set(&tweak.key, on)?;
         println!("{} is {}", tweak.title, if on { "on" } else { "off" });
     }
-    if prefs::get("paused") { println!("Tweaks are paused, so run `radiantweaks resume` to use them.") }
+    if paused() { println!("Tweaks are paused, so run `radiantweaks resume` to use them.") }
     Ok(())
 }
 
@@ -65,7 +73,7 @@ pub fn pause(paused: bool) -> Result<()> {
 mod tests {
     use super::*;
 
-    fn tweak(key: &str, title: &str) -> Tweak { Tweak { key: key.into(), title: title.into(), detail: String::new(), section: String::new() } }
+    fn tweak(key: &str, title: &str) -> Tweak { Tweak { key: key.into(), title: title.into(), detail: String::new(), section: String::new(), on_by_default: false } }
 
     #[test]
     fn finds_by_key_or_title_and_suggests() {

@@ -19,6 +19,7 @@ RT_PATCH(HideModifiedWarning) {
     .title = @"Hide Modified Warning",
     .detail = @"Hide the warning that this Radian is modified.",
     .section = @"Toolbar",
+    .onByDefault = YES,
     .available = Available,
     .install = Install,
     .apply = Apply,

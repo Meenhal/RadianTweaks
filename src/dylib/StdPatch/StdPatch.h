@@ -10,6 +10,7 @@ struct RTPatch {
     __unsafe_unretained NSString *key;      // saved in people's settings, so never rename it
     int order;                              // where it's listed; the first tweak of a section places the section
     __unsafe_unretained NSString *title, *detail, *section;
+    BOOL onByDefault;                       // on for people who haven't touched its switch
     const char *const *classes;             // what it needs from Radian. Without them it's off and unavailable.
     const char *hides;                      // a view class to make invisible and unclickable. Its space stays.
     BOOL (*available)(void);                // the same, for anything that isn't a class

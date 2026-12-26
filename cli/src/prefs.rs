@@ -19,8 +19,11 @@ fn domain() -> CFString {
     CFString::new(&env::var("RADIANTWEAKS_DOMAIN").ok().filter(|name| !name.is_empty()).unwrap_or("com.radiantweaks".into()))
 }
 
-pub fn get(key: &str) -> bool {
-    unsafe { CFPreferencesGetAppBooleanValue(CFString::new(key).as_concrete_TypeRef(), domain().as_concrete_TypeRef(), std::ptr::null_mut()) != 0 }
+/// Nothing if it was never set.
+pub fn get(key: &str) -> Option<bool> {
+    let mut valid = 0;
+    let on = unsafe { CFPreferencesGetAppBooleanValue(CFString::new(key).as_concrete_TypeRef(), domain().as_concrete_TypeRef(), &mut valid) != 0 };
+    (valid != 0).then_some(on)
 }
 
 pub fn set(key: &str, on: bool) -> Result<()> {

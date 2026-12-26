@@ -57,7 +57,7 @@ void RTApplySaved(void) {
     RTPostStateChanged();
 }
 
-BOOL RTSavedOn(RTPatch *patch) { return [RTDefaults() boolForKey:patch->key]; }
+BOOL RTSavedOn(RTPatch *patch) { return [RTDefaults() objectForKey:patch->key] ? [RTDefaults() boolForKey:patch->key] : patch->onByDefault; }
 
 void RTSavePatch(RTPatch *patch, BOOL on) { [RTDefaults() setBool:on forKey:patch->key]; }
 
@@ -97,7 +97,7 @@ BOOL RTWriteManifest(NSString *path) {
     NSMutableArray *patches = [NSMutableArray array];
     for (NSInteger i = 0; i < RTPatchCount; i++) {
         RTPatch *patch = RTPatches[i];
-        [patches addObject:@{ @"key" : patch->key, @"title" : patch->title, @"detail" : patch->detail ?: @"", @"section" : patch->section }];
+        [patches addObject:@{ @"key" : patch->key, @"title" : patch->title, @"detail" : patch->detail ?: @"", @"section" : patch->section, @"onByDefault" : @(patch->onByDefault) }];
     }
     NSData *data = [NSJSONSerialization dataWithJSONObject:@{ @"patches" : patches } options:NSJSONWritingPrettyPrinted | NSJSONWritingSortedKeys error:nil];
     return [data writeToFile:path atomically:YES];

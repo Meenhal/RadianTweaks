@@ -12,6 +12,8 @@ Unofficial, and not affiliated with Lustral Studio. Needs Apple silicon and macO
 
 The tweaks are in **Radian > Settings > Tweaks**. If macOS blocks the install, turn on your terminal in **System Settings > Privacy & Security > App Management** and run it again.
 
+Every tweak starts off, except **Hide Modified Warning**. Radian shows a warning in its toolbar when it has been changed, and RadianTweaks changes it, so that one starts on. Turn it off to see the warning.
+
 ## The `radiantweaks` command
 
 `install.sh` also adds this if you have [Rust](https://rustup.rs). Changes show up in Radian straight away.
