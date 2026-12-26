@@ -41,7 +41,6 @@ RT_PATCH(SettingsSearch) {
     .key = @"settingsSearch",
     .order = 130,
     .title = @"Settings Search",
-    .detail = @"Find any setting from a search field above the settings sidebar, or with ⌘F.",
     .section = @"Settings",
     .color = RTColorPink,
     .glyph = @"<path opacity='0.55' d='M8 11.5H36M8 21H15M8 30.5H15'/><circle cx='26' cy='24' r='6.5'/><path d='M31 29L36 34'/>",

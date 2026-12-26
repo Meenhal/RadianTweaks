@@ -118,7 +118,6 @@ RT_PATCH(MediaControls) {
     .key = @"mediaControls",
     .order = 30,
     .title = @"Media Controls",
-    .detail = @"When a tab you’re not looking at plays something, shows it at the bottom of the sidebar. Point at it for its controls, scroll on it to change the volume, or click it to go to the tab.",
     .section = @"Sidebar",
     .color = RTColorBlue,
     .glyph = @"<path opacity='0.55' d='M8 34H36'/><path d='M17 10V25L30 17.5Z'/>",

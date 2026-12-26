@@ -10,10 +10,10 @@ for patch in patches:
     key = patch["key"]
     if not re.fullmatch(r"[a-z][A-Za-z0-9]+", key) or key in ("paused", "autoUpdate", "devTools"): problems.append(f"{key} can't be a key")
     for field in ("title", "detail", "section"):
-        if not patch[field] or "TODO" in patch[field]: problems.append(f"{key} has no {field}")
+        if not patch[field] and field != "detail" or "TODO" in patch[field]: problems.append(f"{key} has no {field}")
         if "'" in patch[field]: problems.append(f"{key}'s {field} has a straight apostrophe; use ’")
     if len(patch["title"]) > 40: problems.append(f"{key}'s title is too long for Settings")
-    if not patch["detail"].endswith("."): problems.append(f"{key}'s detail doesn't end with a period")
+    if patch["detail"] and not patch["detail"].endswith("."): problems.append(f"{key}'s detail doesn't end with a period")
     if patch["partOf"]:
         if patch["glyph"]: problems.append(f"{key} is an option, so it has no icon")
         if patch["partOf"] not in [p["key"] for p in patches]: problems.append(f"{key} is an option of {patch['partOf']}, which isn't there")

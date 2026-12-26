@@ -21,7 +21,8 @@ typedef struct RTPatch RTPatch;
 struct RTPatch {
     __unsafe_unretained NSString *key;      // saved in people's settings, so never rename it
     int order;                              // where it's listed; the first tweak of a section places the section
-    __unsafe_unretained NSString *title, *detail, *section;
+    __unsafe_unretained NSString *title, *section;
+    __unsafe_unretained NSString *detail;   // only if the title doesn't say it all
     RTColor color;                          // of its icon
     __unsafe_unretained NSString *glyph;    // what's on that: SVG on a 44 by 44 grid, drawn with white 3 wide lines. Options have none.
     __unsafe_unretained NSString *partOf;   // the key of the tweak it's an option of. Its switch is off limits while that's off.
