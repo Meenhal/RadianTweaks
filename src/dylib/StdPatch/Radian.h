@@ -1,4 +1,6 @@
 // The names of Radian's own classes, in one place for when an update renames them.
+#define RTRadianSidebar "SidebarColumnView"
+#define RTRadianSpaces "SidebarSpacesView"
 #define RTRadianAddTabRow "SidebarAddTabRow"
 #define RTRadianTabList "SidebarTabListView"
 #define RTRadianTabListContent "SidebarListDocumentView"
@@ -15,5 +17,7 @@
 #define RTRadianSettingsScroll "SettingsScrollView"
 #define RTRadianSettingsPage "SettingsPageView"
 #define RTRadianSettingsSection "SettingsSectionView"
+// A tab's side of the browser engine.
+#define RTRadianSession "CEFSession"
 // Its name for a value its views read.
 #define RTRadianInstallUpdate "availableBrowserUpdate"

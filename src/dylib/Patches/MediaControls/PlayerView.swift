@@ -1,0 +1,289 @@
+// What the player looks like. When it's small it only says what's playing: buttons would move away from the pointer
+// as it opens. They come in below the name, where the pointer already is.
+import SwiftUI
+
+/// Glass changes the colors of labels, and see-through ones flash when they appear. This one stays what it is.
+private struct Ink: ShapeStyle {
+    let opacity: Double
+    func resolve(in environment: EnvironmentValues) -> Color { (environment.colorScheme == .dark ? Color.white : .black).opacity(opacity) }
+}
+
+struct PlayerView: View {
+    let song: Song
+    let state: PlayerState
+
+    // MARK: Sizes
+
+    private static let bar: CGFloat = 28, buttons: CGFloat = 40
+    static let tallest = PlayerCard.small + bar + buttons
+
+    static func height(of song: Song) -> CGFloat { PlayerCard.small + (song.length > 0 ? bar : 0) + buttons }
+
+    private var isOpen: Bool { state.isOpen }
+    private var height: CGFloat { isOpen ? Self.height(of: song) : PlayerCard.small }
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 14, style: .continuous) }
+
+    var body: some View {
+        card
+            .frame(width: state.width, height: height, alignment: .top)
+            .clipShape(shape)
+            .glassEffect(.regular, in: shape)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Now Playing")
+    }
+
+    private var card: some View {
+        VStack(spacing: 0) {
+            Button { Player.openTab() } label: {
+                HStack(spacing: 8) {
+                    Artwork(image: song.artwork)
+                    texts
+                        .frame(height: 32)
+                }
+                .padding(.leading, 8)
+                .padding(.trailing, 6)
+                .frame(height: PlayerCard.small)
+                .contentShape(.rect)
+            }
+            .buttonStyle(Dim())
+            .accessibilityHint("Goes to its tab")
+            controls
+                .offset(y: isOpen || Motion.isReduced ? 0 : 10)
+                .opacity(isOpen ? 1 : 0)
+                .allowsHitTesting(isOpen)
+                .accessibilityHidden(!isOpen)
+        }
+        .frame(width: state.width, height: Self.tallest, alignment: .top)
+        .animation(Motion.animation, value: song.length > 0)
+        .animation(Motion.animation, value: song.isInList)
+        .animation(Motion.animation, value: song.canSeek)
+    }
+
+    private var controls: some View {
+        VStack(spacing: 0) {
+            if song.length > 0 {
+                Progress(song: song, state: state)
+                    .padding(.horizontal, 10)
+                    .frame(height: Self.bar)
+                    .transition(.opacity)
+            }
+            HStack(spacing: 14) {
+                side(forward: false)
+                button(song.isPlaying ? "pause.fill" : "play.fill", song.isPlaying ? "Pause" : "Play", size: 15) { Player.toggle() }
+                side(forward: true)
+            }
+            .padding(.top, 2)
+            .frame(height: Self.buttons, alignment: .top)
+        }
+    }
+
+    /// The buttons next to the play button. Something that isn't in a list goes back and forward 10 seconds.
+    @ViewBuilder private func side(forward: Bool) -> some View {
+        if song.isInList {
+            button(forward ? "forward.fill" : "backward.fill", forward ? "Next" : "Previous", size: 13) { Player.skip(forward) }
+                .disabled(!(forward ? song.canSkipForward : song.canSkipBack))
+                .transition(.opacity)
+        } else if song.canSeek, song.length > 0 {
+            button(forward ? "goforward.10" : "gobackward.10", forward ? "Forward 10 Seconds" : "Back 10 Seconds", size: 15) { Player.jump(forward ? 10 : -10) }
+                .transition(.opacity)
+        }
+    }
+
+    private var texts: some View {
+        ZStack(alignment: .leading) {
+            VStack(alignment: .leading, spacing: 1) {
+                Line(text: song.title, isPointed: state.isOpen).font(.system(size: 13)).foregroundStyle(.primary)
+                if !song.artist.isEmpty { Line(text: song.artist, isPointed: state.isOpen).font(.system(size: 11)).foregroundStyle(.secondary) }
+            }
+            .id(song.title + "\n" + song.artist)
+            .transition(.opacity)
+        }
+        .animation(.easeInOut(duration: 0.3), value: song.title + "\n" + song.artist)
+        .allowsHitTesting(false)
+    }
+
+    private func button(_ symbol: String, _ name: String, size: CGFloat, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: size, weight: .medium))
+                .contentTransition(.symbolEffect(.replace.downUp, options: .speed(1.8)))
+        }
+        .buttonStyle(Round())
+        .accessibilityLabel(name)
+    }
+}
+
+private struct Dim: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(configuration.isPressed ? 0.5 : 1)
+            .animation(configuration.isPressed ? .easeOut(duration: 0.06) : .easeOut(duration: 0.25), value: configuration.isPressed)
+    }
+}
+
+private struct Round: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { Label(configuration: configuration) }
+
+    private struct Label: View {
+        let configuration: Configuration
+        @State private var isPointed = false
+        @Environment(\.isEnabled) private var isEnabled
+        var body: some View {
+            configuration.label
+                .opacity(isEnabled ? 1 : 0.3)
+                .frame(width: 30, height: 30)
+                .background(Ink(opacity: configuration.isPressed ? 0.16 : isPointed && isEnabled ? 0.1 : 0), in: .circle)
+                .contentShape(.circle)
+                .scaleEffect(configuration.isPressed && !Motion.isReduced ? 0.88 : 1)
+                .animation(.spring(response: 0.25, dampingFraction: 0.7), value: configuration.isPressed)
+                .animation(.easeOut(duration: 0.12), value: isPointed)
+                .onHover { isPointed = $0 }
+        }
+    }
+}
+
+/// A name that doesn't fit fades out like tabs do. While the pointer is on the card it goes around, so it can be read.
+private struct Line: View {
+    let text: String
+    let isPointed: Bool
+    @State private var width: CGFloat = 0
+    @State private var room: CGFloat = 0
+    @State private var place: CGFloat = 0
+    @State private var isMoving = false
+
+    private static let gap: CGFloat = 36, speed: CGFloat = 32
+    private var isTooLong: Bool { room > 0 && width > room + 0.5 }
+    private var lap: CGFloat { width + Self.gap }
+
+    var body: some View {
+        HStack(spacing: Self.gap) {
+            Text(text).onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            if isTooLong { Text(text).accessibilityHidden(true) }
+        }
+        .lineLimit(1)
+        .fixedSize()
+        .offset(x: place)
+        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { room = $0 }
+        .mask {
+            HStack(spacing: 0) {
+                fade(isMoving, .leading, .trailing)
+                Rectangle()
+                fade(isTooLong, .trailing, .leading)
+            }
+        }
+        .task(id: isPointed && isTooLong && !Motion.isReduced) {
+            if isPointed, isTooLong, !Motion.isReduced { await goAround() }
+        }
+    }
+
+    private func fade(_ fades: Bool, _ from: UnitPoint, _ to: UnitPoint) -> some View {
+        LinearGradient(colors: [.black.opacity(fades ? 0 : 1), .black], startPoint: from, endPoint: to).frame(width: 12)
+    }
+
+    private func goAround() async {
+        try? await Task.sleep(for: .seconds(0.9))
+        while !Task.isCancelled {
+            place = 0
+            let time = lap / Self.speed
+            withAnimation(.easeOut(duration: 0.3)) { isMoving = true }
+            withAnimation(.linear(duration: time)) { place = -lap }
+            try? await Task.sleep(for: .seconds(time))
+            if Task.isCancelled { withAnimation(Motion.animation) { place = 0 } }
+            withAnimation(.easeOut(duration: 0.3)) { isMoving = false }
+            try? await Task.sleep(for: .seconds(1.6))
+        }
+    }
+}
+
+private struct Artwork: View {
+    let image: NSImage?
+    var body: some View {
+        ZStack {
+            if let image {
+                Image(nsImage: image).resizable().interpolation(.high).aspectRatio(contentMode: .fill)
+                    .frame(width: 32, height: 32)
+                    .id(ObjectIdentifier(image))
+                    .transition(.opacity)
+            } else {
+                Rectangle().fill(Ink(opacity: 0.1))
+                Image(systemName: "music.note").font(.system(size: 14, weight: .medium)).foregroundStyle(.secondary)
+            }
+        }
+        .frame(width: 32, height: 32)
+        .clipShape(.rect(cornerRadius: 7, style: .continuous))
+        .overlay { RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(Ink(opacity: 0.1), lineWidth: 0.5) }
+        .animation(.easeInOut(duration: 0.3), value: image.map(ObjectIdentifier.init))
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct Progress: View {
+    let song: Song
+    let state: PlayerState
+    @State private var dragged: Double?
+    @State private var width: CGFloat = 1
+    @State private var isPointed = false
+
+    var body: some View {
+        // Nothing has to be drawn again while it's out of sight or paused.
+        TimelineView(.periodic(from: .now, by: song.isPlaying && state.isOpen ? 0.5 : 3600)) { context in
+            let position = dragged ?? song.position(at: max(context.date, song.moment))
+            VStack(spacing: 2) {
+                bar(position / song.length)
+                HStack {
+                    Text(time(position)).contentTransition(.identity)
+                    Spacer()
+                    Text(time(song.length))
+                }
+                .font(.system(size: 10).monospacedDigit())
+                .foregroundStyle(.secondary)
+            }
+        }
+        // The times count too, so a click just below the bar doesn't go to the tab.
+        .contentShape(.rect)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = max(1, $0) }
+        .onHover { isPointed = $0 && song.canSeek }
+        .gesture(DragGesture(minimumDistance: 0)
+            .onChanged { drag in
+                guard song.canSeek else { return }
+                state.isDragging = true
+                dragged = song.length * min(max(drag.location.x / width, 0), 1)
+            }
+            .onEnded { _ in
+                if let dragged { Player.go(to: dragged) }
+                dragged = nil
+                state.isDragging = false
+            })
+        .accessibilityElement()
+        .accessibilityLabel("Position")
+        .accessibilityValue(time(song.position(at: .now)))
+        .accessibilityAdjustableAction { direction in
+            guard song.canSeek else { return }
+            Player.jump(direction == .increment ? 10 : -10)
+        }
+    }
+
+    private func bar(_ part: Double) -> some View {
+        GeometryReader { area in
+            let thick: CGFloat = isPointed || dragged != nil ? 6 : 4
+            ZStack(alignment: .leading) {
+                Capsule().fill(Ink(opacity: 0.14))
+                Rectangle().fill(Ink(opacity: 0.8))
+                    .frame(width: max(0, area.size.width * min(max(part, 0), 1)))
+                    .animation(dragged == nil && song.isPlaying ? .linear(duration: 0.5) : nil, value: part)
+            }
+            .frame(height: thick)
+            .clipShape(.capsule)
+            .frame(maxHeight: .infinity)
+            .animation(.spring(response: 0.25, dampingFraction: 0.8), value: thick)
+        }
+        .frame(height: 12)
+    }
+
+    private func time(_ seconds: Double) -> String {
+        Duration.seconds(seconds.rounded(.down)).formatted(.time(pattern: seconds >= 3600 ? .hourMinuteSecond : .minuteSecond))
+    }
+}
