@@ -24,6 +24,15 @@ enum Icons {
     static let page = image("page", .gray, sliders)
     static func icon(of patch: OpaquePointer) -> String? { RTPatchGlyph(patch).flatMap { image(RTPatchKey(patch), RTPatchColor(patch), $0) } }
 
+    /// An app's icon from Radian, without the margin macOS has around those. Radian rounds and outlines it.
+    static func portrait(_ name: String) -> NSImage? {
+        guard let icon = NSImage(named: name) else { return nil }
+        return NSImage(size: icon.size, flipped: false) { all in
+            icon.draw(in: all, from: all.insetBy(dx: all.width * 0.105, dy: all.height * 0.105), operation: .copy, fraction: 1)
+            return true
+        }
+    }
+
     private static var images: [String: NSImage] = [:]  // macOS finds an image by name for as long as it's around
 
     private static func image(_ key: String, _ color: RTColor, _ glyph: String) -> String? {

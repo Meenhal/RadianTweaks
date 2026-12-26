@@ -12,6 +12,7 @@ struct Row {
         case button(String, action: () -> Void)
         case value(String)
         case link([String])
+        case credit(String, image: String, url: String)
         case none
     }
     var id: String, title: String, info: String? = nil, isEnabled = true, icon: String? = nil
@@ -24,6 +25,8 @@ struct Card { var id: String, header: String? = nil, rows: [Row], footer: String
 // struct, because Swift changes their shape when it handles them generically.
 private struct ToggleValue { var isOn: Bool; var set: (Bool) -> Void }
 private struct ButtonValue { var title: String; var destructive = false; var action: () -> Void }
+private struct CreditValue { var description: String?; var open: (() -> Void)? }
+private struct PortraitValue { var image: NSImage?; var name: String; var isPerson: Bool }
 private struct LinkValue { var page: [String]; var detail: String? = nil }
 
 /// Radian draws its settings again when this changes, like it does for its own settings.
@@ -74,6 +77,16 @@ private struct LinkValue { var page: [String]; var detail: String? = nil }
     static let controlType: Any.Type? = ["sections", "rows", "control"].reduce(pageType) { owner, name in
         owner.flatMap { Layout.fields(ofStruct: $0).first { $0.name == name }?.type }.map { Layout.element($0) ?? $0 }
     }
+
+    /// Whether it still thanks people the way it does in About.
+    private static let hasCredits: Bool = {
+        guard let row = ["sections", "rows"].reduce(pageType, { owner, name in owner.flatMap { Layout.fields(ofStruct: $0).first { $0.name == name }?.type }.flatMap(Layout.element) }),
+              let icon = Layout.fields(ofStruct: row).first(where: { $0.name == "icon" }).flatMap({ Layout.wrapped($0.type) }),
+              let control = controlType, let credit = Layout.enumCase("credit", of: control)?.type else { return false }
+        let fields = Layout.fields(ofStruct: credit)
+        return Layout.enumCase("portrait", of: icon)?.type == (NSImage?, name: String, isPerson: Bool).self
+            && fields.map(\.name) == ["description", "open"] && fields[0].type == String?.self && fields[1].type == (() -> Void)?.self
+    }()
 
     /// The classes of the arrays that hold the sidebar's sections and the open pages.
     @objc static let sectionsStorage: AnyClass = storage(sectionsType!)
@@ -184,12 +197,22 @@ private struct LinkValue { var page: [String]; var detail: String? = nil }
         case .button(let title, let action): control.set(case: "button", ButtonValue(title: title, action: action))
         case .value(let text): control.set(case: "value", text)
         case .link(let page): control.set(case: "link", LinkValue(page: page))
+        case .credit(let text, let image, let url):
+            value["icon"]!.set(case: "portrait", PortraitValue(image: Icons.portrait(image), name: row.title, isPerson: false))
+            control.set(case: "credit", CreditValue(description: text) { NSApp.delegate?.application?(NSApp, open: [URL(string: url)!]) })
         case .none: control.set(case: "none")
         }
         return value
     }
 
-    private static var cards: [Card] {
+    private static var cards: [Card] { tweaks + (hasCredits ? [thanks] : []) }
+
+    private static let thanks = Card(id: "thanks", header: "Special Thanks", rows: [
+        // Radian has Dia's logo for importing from it.
+        Row(id: "diaTweaks", title: "DiaTweaks", control: .credit("JaceThings’ tweaks for Dia inspired these.", image: "Onboarding/Dia", url: "https://github.com/JaceThings/DiaTweaks")),
+    ])
+
+    private static var tweaks: [Card] {
         let safe = RTSafeMode != .off, running = !safe && !RTPaused()
         var cards = [safe
             ? Card(id: "safe", rows: [Row(id: "safe", title: "Safe Mode", control: .button("Turn Off") { RTLeaveSafeMode() })],
