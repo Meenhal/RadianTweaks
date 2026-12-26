@@ -170,7 +170,7 @@ private struct ButtonValue { var title: String; var destructive = false; var act
             : Card(id: "main", rows: [Row(id: "main", title: "Enable Tweaks", control: .toggle(isOn: !RTPaused()) { RTSetPaused(!$0) })])]
         for patch in UnsafeBufferPointer(start: RTPatches, count: RTPatchCount).compactMap({ $0 }) {
             let section = RTPatchSection(patch)!
-            let row = Row(id: RTPatchKey(patch), title: RTPatchTitle(patch), info: RTPatchDetail(patch), isEnabled: running,
+            let row = Row(id: RTPatchKey(patch), title: RTPatchTitle(patch), info: RTPatchDetail(patch), isEnabled: running && RTSwitchWorks(patch),
                           control: RTPatchUnavailable(patch) ? .value("Needs an update") : .toggle(isOn: RTSavedOn(patch)) { RTSavePatch(patch, $0) })
             if cards.last?.header == section { cards[cards.count - 1].rows.append(row) } else { cards.append(Card(id: section, header: section, rows: [row])) }
         }

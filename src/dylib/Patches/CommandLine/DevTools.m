@@ -1,4 +1,5 @@
 #import "DevTools.h"
+#import "Agents.h"
 #import "Tabs.h"
 #import "StdPatch/CEF.h"
 #import "RadianTweaks-Swift.h"
@@ -16,6 +17,7 @@ static const int kFirstNumber = 0x60000000;  // of the messages that are ours, f
 @property (nonatomic) RTCounted *registration;
 @property (nonatomic) NSString *target, *context;  // the protocol's ids for the page, and for its profile
 @property (nonatomic) BOOL inTab, closed;  // Radian keeps the page of a closed tab for a while, to reopen it
+@property (nonatomic) BOOL allowed;        // programs may use it
 @end
 @implementation RTRoot
 @end
@@ -252,30 +254,75 @@ static RTRadianTab *TabWithTarget(NSString *target, RTBrowserWindow **window) { 
 /// A page is only shown once it's known that its profile isn't a private window's.
 static BOOL IsNormal(NSString *context) { return context && [sContexts[context] boolValue]; }
 
+/// If programs may know about it. What isn't in a page, like a site's service worker, also belongs to people's own tabs.
+static BOOL Allowed(NSDictionary *info) {
+    if (!RTAgentsApart()) return YES;
+    for (int depth = 0; info && depth < 20; depth++) {
+        if (PageWithTarget(info[@"targetId"])) return PageWithTarget(info[@"targetId"]).allowed;
+        NSString *parent = String(info[@"parentId"]);
+        if (PageWithTarget(parent)) return PageWithTarget(parent).allowed;
+        info = parent ? sTargets[parent].info : nil;
+    }
+    return NO;
+}
+
 static void Show(RTTarget *target) {
     NSString *identifier = target.info[@"targetId"];
     // A frame has its page's id.
-    BOOL shown = IsNormal(target.info[@"browserContextId"]) && !PageWithTarget(identifier).closed && !PageWithTarget(target.info[@"parentId"]).closed;
+    BOOL shown = IsNormal(target.info[@"browserContextId"]) && !PageWithTarget(identifier).closed && !PageWithTarget(target.info[@"parentId"]).closed && Allowed(target.info);
     if (shown == target.shown) return;
     target.shown = shown;
     if (shown) Announce(@"Target.targetCreated", @{ @"targetInfo" : target.info });
     else Announce(@"Target.targetDestroyed", @{ @"targetId" : identifier });
 }
 
+static NSMutableDictionary<NSString *, NSString *> *sShowing;  // the tab each window showed the last time
+
+/// What an agent's page opens is the agent's too. Each is only looked at once, so people can take it.
+static void Claim(void) {
+    static NSMutableSet<NSString *> *looked;
+    if (!looked) looked = [NSMutableSet set];
+    for (RTTarget *target in sTargets.allValues) {
+        NSString *identifier = target.info[@"targetId"], *opener = String(target.info[@"openerId"]);
+        if (!opener || [looked containsObject:identifier]) continue;
+        RTBrowserWindow *window = nil;
+        RTRadianTab *tab = TabWithTarget(identifier, &window);
+        if (!tab) continue;
+        [looked addObject:identifier];
+        RTRadianTab *from = TabWithTarget(opener, NULL);
+        if (!from || !PageWithTarget(opener).allowed) continue;
+        RTAgentOpened(tab.identifier);
+        // Radian shows it. That's only right for someone who was looking at the page that opened it.
+        NSString *before = sShowing[window.identifier];
+        if (tab.active && before && ![before isEqual:from.identifier] && ![before isEqual:tab.identifier]) RTShowTab(RTTabWithIdentifier(before, NULL));
+    }
+}
+
 static void Sort(void) {
     FindPages();
+    BOOL apart = RTAgentsApart();
+    if (apart) Claim();
     NSMapTable<NSView *, RTRoot *> *containers = Containers();
     NSMutableSet<RTRoot *> *inTabs = [NSMutableSet set];
-    for (RTBrowserWindow *window in RTBrowserWindow.all) for (RTRadianTab *tab in window.tabs) {
-        NSView *container = tab.container;
-        RTRoot *page = container ? [containers objectForKey:container] : nil;
-        if (page) [inTabs addObject:page];
-        if (page.context && (window.isPrivate || !sContexts[page.context])) sContexts[page.context] = @(!window.isPrivate);
+    NSMutableSet<RTRoot *> *allowed = [NSMutableSet set];
+    NSMutableDictionary *showing = [NSMutableDictionary dictionary];
+    for (RTBrowserWindow *window in RTBrowserWindow.all) {
+        NSSet *mine = apart && !window.isPrivate ? [NSSet setWithArray:[RTTabsForAgents(window) valueForKey:@"identifier"]] : nil;
+        for (RTRadianTab *tab in window.tabs) {
+            NSView *container = tab.container;
+            RTRoot *page = container ? [containers objectForKey:container] : nil;
+            if (page) [inTabs addObject:page];
+            if (page && [mine containsObject:tab.identifier]) [allowed addObject:page];
+            if (page.context && (window.isPrivate || !sContexts[page.context])) sContexts[page.context] = @(!window.isPrivate);
+            if (tab.active) showing[window.identifier] = tab.identifier;
+        }
     }
+    sShowing = showing;
     for (RTRoot *page in sPages.allValues) {
+        page.allowed = !apart || [allowed containsObject:page];
         page.inTab = page.inTab || [inTabs containsObject:page];
         BOOL closed = page.inTab && ![inTabs containsObject:page];
-        if (closed && !page.closed) for (RTSession *session in sSessions.allValues) if (session.number == page.number && !session.parent && !session.isBrowser) {
+        if ((closed && !page.closed) || !page.allowed) for (RTSession *session in sSessions.allValues) if (session.number == page.number && !session.parent && !session.isBrowser) {
             Ask(page.number, nil, @"Target.detachFromTarget", @{ @"sessionId" : session.identifier }, nil);
             EndSession(session, YES);
         }
@@ -331,6 +378,7 @@ static void Watched(NSDictionary *event) {
             Sort();
             if (!sContexts[info[@"browserContextId"] ?: @""]) SortLater();
         }
+        if (!had && info[@"openerId"] && RTAgentsApart()) for (NSNumber *wait in @[ @0.02, @0.1, @0.3 ]) After(wait.doubleValue, ^{ if (sClients.count) Sort(); });
         Show(target);
     } else if (target.shown) Announce(method, parameters);
 }
@@ -873,6 +921,12 @@ static void Obey(RTClient *client, NSData *raw) {
     void (^own)(RTCall *) = Own()[call.method];
     // A page can only follow what's in it.
     if (call.session.isBrowser && [call.method isEqual:@"Target.setAutoAttach"]) own = Own()[@"Browser.close"];
+    // The browser's session is on some page, which can be one of someone's own.
+    if (!own && RTAgentsApart()) {
+        NSString *area = [call.method componentsSeparatedByString:@"."].firstObject;
+        BOOL fine = call.session.isBrowser ? [@[ @"Browser", @"IO", @"Schema", @"Storage", @"SystemInfo" ] containsObject:area] : ![area isEqual:@"Target"] || [call.method isEqual:@"Target.setAutoAttach"];
+        if (!fine) own = Own()[@"Browser.close"];
+    }
     if (own) own(call);
     else Pass(call);
 }

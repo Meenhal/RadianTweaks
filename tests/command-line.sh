@@ -74,7 +74,7 @@ def _():
     radian('groups', 'create', ids['d'], ids['e'], '--name', 'Test'); radian('tabs', 'pin', ids['f'])
     group = json.dumps(json.loads(radian('tabs', '--json')))
     pinned = radian('pinned')
-    radian('groups', 'delete', 'Test'); radian('tabs', 'close', ids['f'])
+    radian('groups', 'rename', 'Test', 'Other'); radian('groups', 'delete', 'Other'); radian('tabs', 'close', ids['f'])
     return '"Test"' in group and 'Test' in pinned and site + 'f' in pinned and until(lambda: not {'d', 'e', 'f'} & tabs().keys())
 
 @test('it says what happens')
@@ -99,6 +99,23 @@ def _():
 @test('it refuses what Radian doesn\'t have')
 def _(): return 'no folder' in radian('groups', 'close', 'Nothing', code=1) and 'no tab' in radian('tabs', 'close', 'tab-1', code=1)
 
+def apart(on): subprocess.run(['defaults', 'write', os.environ['RADIANTWEAKS_DOMAIN'], 'agentFolder', '-bool', 'YES' if on else 'NO'], check=True); time.sleep(0.5)
+
+@test('kept apart, agents only see tabs they opened, in their own folder')
+def _():
+    radian('tabs', 'open', site + 'mine', '--activate'); mine = tabs()['mine']['id']
+    apart(True)
+    hidden = not tabs() and 'no tab' in radian('tabs', 'close', mine, code=1) and 'opened' in radian('here', code=1)
+    refused = [radian(*words, code=1) for words in (['history'], ['pinned'], ['run', 'closeTab'])]
+    radian('open', site + 'theirs')
+    filed = until(lambda: '"Agents"' in radian('tabs') and tabs()['theirs']['pin'] == 'row') and tabs().keys() == {'theirs'}
+    targets = radian('cdp', 'Target.getTargets')
+    radian('close')
+    gone = until(lambda: not tabs())
+    apart(False)
+    there = tabs()
+    return hidden and all('own tabs' in said for said in refused) and filed and 'theirs' in targets and site + 'mine' not in targets and gone and there['mine']['active'] and 'theirs' not in there
+
 if os.path.exists(home + '/bin/radiantweaks'):
     @test('turning the tweak off closes everything')
     def _():
@@ -109,5 +126,5 @@ sys.exit(failed)
 P
 failed=$?
 close_copy $pid
-defaults delete $RADIANTWEAKS_DOMAIN commandLine 2>/dev/null
+for key in commandLine agentFolder agentTabs agentFolders; do defaults delete $RADIANTWEAKS_DOMAIN $key 2>/dev/null; done
 exit $failed

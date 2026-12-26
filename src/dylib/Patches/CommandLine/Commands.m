@@ -1,3 +1,4 @@
+#import "Agents.h"
 #import "Methods.h"
 #import "Commands.h"
 #import "Tabs.h"
@@ -106,6 +107,8 @@ static NSArray *Catalog(void) {
 static void Run(NSDictionary *parameters, RTReply reply) {
     NSString *name = RTText(parameters[@"command"]), *variant = RTText(parameters[@"arg"]);
     if (!name) return reply(nil, @"bad_request", @"command must be a command's id");
+    // They're about the tab that's showing, or about Radian.
+    if (RTAgentsApart()) return reply(nil, @"agents_apart", @"Agents are kept to their own tabs, so Radian's menus are off limits. radian tabs and radian groups work on those.");
     RTBrowserWindow *window = nil;
     NSString *asked = [parameters[@"tab"] description], *place = [parameters[@"window"] description];
     RTRadianTab *tab = asked ? RTTabWithIdentifier(asked, &window) : nil;

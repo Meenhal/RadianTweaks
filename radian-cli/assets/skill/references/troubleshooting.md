@@ -137,6 +137,7 @@ next line is `remedy: <command>` (`--json`: `remedy`): run it. Other codes are t
 | `navigation_failed` | the page didn't load; the message says why |  |
 | `no_frame` | the tab isn't drawing frames (its window is covered, minimized or on another desktop), so Radian couldn't copy its page; bring Radian's window on screen |  |
 | `no_match` | nothing matches the selector or name | `radian snapshot -i` |
+| `agents_apart` | the user keeps agents to the tabs they opened, in an Agents folder: open the page yourself | `radian open <url>` |
 | `no_session_tab` | the session has no tab yet: open one or pick the user's | `radian tab active` |
 | `no_tab` | that tab isn't there | `radian tab list` |
 | `not_found` | the element, flow or item isn't there | `radian snapshot -i` |

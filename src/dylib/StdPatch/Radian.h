@@ -6,6 +6,7 @@
 #define RTRadianFolderRow "SidebarFolderRowView"
 #define RTRadianTabArtwork "ArtworkView"
 #define RTRadianSelectedTab "SelectorGlass"
+#define RTRadianPopover "NativePopover.Panel"
 #define RTRadianProfileButton "SidebarProfileButtonView"
 #define RTRadianSettingsWindow "SettingsWindow"
 #define RTRadianSettingsController "SettingsWindowController"

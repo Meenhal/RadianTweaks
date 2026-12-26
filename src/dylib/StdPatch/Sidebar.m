@@ -83,8 +83,13 @@ static NSView *Panel(void) {
     return nil;
 }
 
+static BOOL (*sCanBeKey)(NSWindow *, SEL);
+/// One that nobody sees mustn't take the keyboard from someone who's typing.
+static BOOL CanBeKey(NSWindow *self, SEL _cmd) { return !sHider && sCanBeKey(self, _cmd); }
+
 void RTHideFolderPanels(BOOL hide) {
     if (hide == (sHider != NULL)) return;
+    if (!sCanBeKey) sCanBeKey = (void *)RTHook(RTRadianPopover, @selector(canBecomeKeyWindow), (IMP)CanBeKey);
     if (!hide) {
         CFRunLoopObserverInvalidate(sHider);
         CFRelease(sHider);
@@ -103,10 +108,14 @@ void RTHideFolderPanels(BOOL hide) {
 
 BOOL RTFolderPanelOpen(void) { return Panel() != nil; }
 
+static __weak NSView *sClosing;
+BOOL RTFolderPanelClosing(void) { return sClosing.window.visible; }
+
 void RTCloseFolderPanel(NSString *name) {
     NSView *panel = Panel();
     NSTextField *field = RTObject(panel, "nameField");
     if (![field isKindOfClass:NSTextField.class]) return;
+    sClosing = panel;
     panel.window.alphaValue = 0;
     if (!field.currentEditor) [field.window makeFirstResponder:field];
     if (name) Type(field.currentEditor, name);
@@ -121,6 +130,7 @@ static BOOL UsePanel(NSView *row, BOOL (^use)(NSView *panel)) {
     NSView *panel = Panel();
     if (!panel) return NO;
     panel.window.alphaValue = 0;
+    sClosing = panel;
     BOOL used = use(panel);
     if (Panel() == panel) RTCloseFolderPanel(nil);
     if (key != NSApp.keyWindow) [key makeKeyWindow];

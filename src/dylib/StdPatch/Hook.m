@@ -22,6 +22,7 @@ Class RTClass(const char *name) {
     dispatch_once(&once, ^{
         NSMutableDictionary *found = [NSMutableDictionary dictionary];
         NSRegularExpression *mangled = [NSRegularExpression regularExpressionWithPattern:@"^_TtC6RadianP33_[0-9A-F]{32}[0-9]+(.+)$" options:0 error:nil];
+        NSRegularExpression *inside = [NSRegularExpression regularExpressionWithPattern:@"^_TtCC6Radian[0-9]+(.+)P33_[0-9A-F]{32}[0-9]+(.+)$" options:0 error:nil];
         unsigned count = 0;
         const char **names = objc_copyClassNamesForImage(_dyld_get_image_name(0), &count);
         for (unsigned i = 0; i < count; i++) {
@@ -29,6 +30,8 @@ Class RTClass(const char *name) {
             if ([full hasPrefix:@"Radian."]) shortName = [full substringFromIndex:7];
             NSTextCheckingResult *match = [mangled firstMatchInString:full options:0 range:NSMakeRange(0, full.length)];
             if (match) shortName = [full substringWithRange:[match rangeAtIndex:1]];
+            match = [inside firstMatchInString:full options:0 range:NSMakeRange(0, full.length)];
+            if (match) shortName = [NSString stringWithFormat:@"%@.%@", [full substringWithRange:[match rangeAtIndex:1]], [full substringWithRange:[match rangeAtIndex:2]]];
             if (shortName && !found[shortName]) found[shortName] = objc_getClass(names[i]);
         }
         free(names);

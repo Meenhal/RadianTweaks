@@ -1,3 +1,4 @@
+#import "Agents.h"
 #import "Methods.h"
 #import "Tabs.h"
 #import "StdPatch/StdPatch.h"
@@ -82,6 +83,7 @@ static BOOL WritePinned(void) {
 
 void RTAddFileMethods(void) {
     RTAddMethod(@"files.update", @"control", @"Brings the files that history and pinned read up to date.", NO, nil, ^(NSDictionary *parameters, RTReply reply) {
+        if (RTAgentsApart()) return reply(nil, @"agents_apart", @"Agents are kept to their own tabs, so history and pinned tabs are off limits.");
         LinkHistory();
         WritePinned() ? reply(@YES, nil, nil) : reply(nil, @"no_window", @"Radian has no window open.");
     });

@@ -68,9 +68,13 @@ function browsingEntry(command: "pinned" | "history", spec: CommandSpec): Entry 
     path: [command],
     spec,
     run: async (parsed) => {
-      const [{ runBrowsing }, { call }] = await Promise.all([import("./browsing-cli.ts"), import("./control.ts")]);
+      const [{ runBrowsing }, { call, ControlFailure }] = await Promise.all([import("./browsing-cli.ts"), import("./control.ts")]);
       // Radian brings the files these read up to date. If it can't be reached, they say so.
-      await call(text(parsed, "data_dir"), "files.update", undefined).catch(() => undefined);
+      try {
+        await call(text(parsed, "data_dir"), "files.update", undefined);
+      } catch (error) {
+        if (error instanceof ControlFailure && error.failure.kind === "method" && error.failure.code === "agents_apart") return { status: 1, out: [], err: [`radian ${command}: ${error.failure.message}`] };
+      }
       const days = parsed.get("days");
       const limit = parsed.get("limit");
       return runBrowsing({

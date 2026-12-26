@@ -43,12 +43,21 @@ static BOOL Start(void) {
     return sControl && [files createFileAtPath:Description() contents:json attributes:@{ NSFilePosixPermissions : @0600 }];
 }
 
-static void Apply(RTPatch *patch) {
-    if (patch->on == (sControl != nil)) return;
-    if (!patch->on) return Stop();
+static void Begin(void) {
     if (Start()) return;
     RTLog(@"the radian command can't be let in");
     Stop();
+}
+
+void RTRestartCommandLine(void) {
+    if (!sControl) return;
+    Stop();
+    Begin();
+}
+
+static void Apply(RTPatch *patch) {
+    if (patch->on == (sControl != nil)) return;
+    patch->on ? Begin() : Stop();
 }
 
 static void Install(RTPatch *patch) {

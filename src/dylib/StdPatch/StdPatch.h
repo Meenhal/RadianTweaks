@@ -10,6 +10,7 @@ struct RTPatch {
     __unsafe_unretained NSString *key;      // saved in people's settings, so never rename it
     int order;                              // where it's listed; the first tweak of a section places the section
     __unsafe_unretained NSString *title, *detail, *section;
+    __unsafe_unretained NSString *partOf;   // the key of the tweak it's an option of. Its switch is off limits while that's off.
     BOOL onByDefault;                       // on for people who haven't touched its switch
     const char *const *classes;             // what it needs from Radian. Without them it's off and unavailable.
     const char *hides;                      // a view class to make invisible and unclickable. Its space stays.
@@ -36,6 +37,8 @@ void RTInstallPatches(void);
 /// The saved switch. patch->on is what's applied, which also depends on pausing and safe mode.
 BOOL RTSavedOn(RTPatch *patch);
 void RTSavePatch(RTPatch *patch, BOOL on);
+/// NO if it's an option of a tweak that's off.
+BOOL RTSwitchWorks(RTPatch *patch);
 /// Makes every tweak match its saved switch, pausing and safe mode.
 void RTApplySaved(void);
 /// Turns a tweak on or off without saving it. For tests.
@@ -62,7 +65,7 @@ NSString *RTSupport(NSString *name);
 
 void RTLog(NSString *format, ...) NS_FORMAT_FUNCTION(1, 2);
 
-/// Finds one of Radian's classes by its Swift name, private ones included.
+/// Finds one of Radian's classes by its Swift name, private ones included. One in another is "Outer.Inner".
 Class RTClass(const char *name);
 
 /// Replaces a method on this class only. Returns the original, or NULL if Radian no longer has it.

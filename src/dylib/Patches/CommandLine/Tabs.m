@@ -1,4 +1,5 @@
 #import "Tabs.h"
+#import "Agents.h"
 #import "StdPatch/StdPatch.h"
 #import "RadianTweaks-Swift.h"
 
@@ -54,6 +55,11 @@ static void Wait(NSInteger tries, BOOL (^ready)(void), void (^done)(BOOL)) {
 void RTWaitUntil(BOOL (^ready)(void), void (^done)(BOOL)) { Wait(250, ready, done); }
 
 void RTOpenTab(NSString *url, BOOL active, RTBrowserWindow *window, NSInteger space, void (^done)(NSString *)) {
+    void (^told)(NSString *) = done;
+    done = ^(NSString *opened) {
+        RTAgentOpened(opened);
+        told(opened);
+    };
     window = (window ? RTWindowWithIdentifier(window.identifier) : nil) ?: RTNormalWindows().firstObject;  // as it is now
     if (space < 0) space = window.space;
     __block NSString *identifier;
@@ -72,7 +78,7 @@ void RTOpenTab(NSString *url, BOOL active, RTBrowserWindow *window, NSInteger sp
     if (!address || (window && space != window.space) || ![NSApp.delegate respondsToSelector:@selector(application:openURLs:)]) return done(nil);
     // One at a time. It shows them, and a page that's hidden before it started never does. The next can open from this one.
     static BOOL opening;
-    if (opening) return RTWaitUntil(^{ return (BOOL)!opening; }, ^(BOOL ready) { ready ? RTOpenTab(url, active, window, space, done) : done(nil); });
+    if (opening) return RTWaitUntil(^{ return (BOOL)!opening; }, ^(BOOL ready) { ready ? RTOpenTab(url, active, window, space, told) : told(nil); });
     opening = YES;
     NSSet<NSString *> *before = Tabs();
     [NSApp.delegate application:NSApp openURLs:@[ address ]];
@@ -90,6 +96,7 @@ void RTOpenTab(NSString *url, BOOL active, RTBrowserWindow *window, NSInteger sp
 BOOL RTCloseTab(RTRadianTab *tab) {
     NSObject *controls = Controls(tab, @selector(extensionWindowCloseTab:));
     [controls extensionWindowCloseTab:tab.bridge];
+    RTTidyAgents();
     return controls != nil;
 }
 

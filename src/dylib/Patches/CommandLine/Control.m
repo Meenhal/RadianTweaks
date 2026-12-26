@@ -1,4 +1,5 @@
 #import "Control.h"
+#import "Agents.h"
 #import "DevTools.h"
 #import "Methods.h"
 #import "Tabs.h"
@@ -26,20 +27,21 @@ static NSArray *Windows(void) {
     NSMutableArray *windows = [NSMutableArray array];
     for (RTBrowserWindow *window in RTNormalWindows()) {
         NSMutableArray *tabs = [NSMutableArray array];
-        for (RTRadianTab *tab in window.tabs) [tabs addObject:Row(tab, window)];
+        for (RTRadianTab *tab in RTTabsForAgents(window)) [tabs addObject:Row(tab, window)];
         [windows addObject:@{ @"id" : window.identifier, @"kind" : @"normal", @"focused" : RTFlag(windows.count == 0), @"tabs" : tabs }];
     }
     return windows;
 }
 
 static RTRadianTab *Active(RTBrowserWindow *window) {
-    for (RTRadianTab *tab in window.tabs) if (tab.active) return tab;
+    for (RTRadianTab *tab in RTTabsForAgents(window)) if (tab.active) return tab;
     return nil;
 }
 
 NSData *RTControlActive(void) {
     RTRadianTab *tab = Active(RTNormalWindows().firstObject);
     NSString *target = tab ? RTTargetOfTab(tab) : nil;
+    if (!target && RTAgentsApart()) return [@"{\"targetId\":null,\"apart\":true}" dataUsingEncoding:NSUTF8StringEncoding];
     return target ? [NSJSONSerialization dataWithJSONObject:@{ @"targetId" : target } options:0 error:nil] : [@"null" dataUsingEncoding:NSUTF8StringEncoding];
 }
 
@@ -47,7 +49,10 @@ NSData *RTControlActive(void) {
 
 static RTRadianTab *Named(NSDictionary *parameters, RTBrowserWindow **window, RTReply reply) {
     NSString *identifier = RTText(parameters[@"tab"]);
-    RTRadianTab *tab = identifier ? RTTabWithIdentifier(identifier, window) : nil;
+    RTBrowserWindow *in = nil;
+    RTRadianTab *tab = identifier ? RTTabWithIdentifier(identifier, &in) : nil;
+    if (tab && ![[RTTabsForAgents(in) valueForKey:@"identifier"] containsObject:identifier]) tab = nil;
+    if (window) *window = in;
     if (!tab) reply(nil, identifier ? @"no_window" : @"bad_request", identifier ? [NSString stringWithFormat:@"Radian has no tab %@.", identifier] : @"tab must be a tab's id");
     return tab;
 }

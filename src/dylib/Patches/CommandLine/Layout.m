@@ -1,3 +1,5 @@
+#import "Layout.h"
+#import "Agents.h"
 #import "Methods.h"
 #import "Commands.h"
 #import "DevTools.h"
@@ -113,16 +115,17 @@ static NSDictionary *Workspace(NSDictionary *usage) {
     NSMutableArray *windows = [NSMutableArray array];
     for (RTBrowserWindow *window in RTNormalWindows()) {
         NSMutableArray *spaces = [NSMutableArray array];
+        NSArray<RTSavedItem *> *saved = RTSavedForAgents(window);
         for (RTSpace *space in window.spaces) {
             NSMutableArray *tiles = [NSMutableArray array], *tabs = [NSMutableArray array];
-            for (RTRadianTab *tab in window.tabs) {
+            for (RTRadianTab *tab in RTTabsForAgents(window)) {
                 if (tab.space != space.number || tab.saved) continue;
                 RTThing *thing = [RTThing new];
                 thing.tab = tab;
                 [tab.pinned ? tiles : tabs addObject:TabRow(thing, tab.pinned ? @"tile" : nil, usage)];
             }
             [spaces addObject:@{ @"profile" : Profile(space.number), @"profileName" : space.name, @"shown" : RTFlag(space.number == window.space), @"topApps" : tiles,
-                @"pinned" : SavedRows(window, window.saved, nil, space.number, usage), @"tabs" : tabs }];
+                @"pinned" : SavedRows(window, saved, RTAgentsApart() ? Saved(window, RTAgentFolder(window, space.number)).folder : nil, space.number, usage), @"tabs" : tabs }];
         }
         [windows addObject:@{ @"id" : window.identifier, @"kind" : @"normal", @"focused" : RTFlag(windows.count == 0), @"spaces" : spaces }];
     }
@@ -148,7 +151,7 @@ static void Usage(void (^done)(NSDictionary *usage)) {
     double start = CACurrentMediaTime();
     NSMutableDictionary<NSString *, NSNumber *> *times = [NSMutableDictionary dictionary];
     dispatch_group_t asked = dispatch_group_create();
-    for (RTBrowserWindow *window in RTNormalWindows()) for (RTRadianTab *tab in window.tabs) {
+    for (RTBrowserWindow *window in RTNormalWindows()) for (RTRadianTab *tab in RTTabsForAgents(window)) {
         dispatch_group_enter(asked);
         RTProcessTimeOfTab(tab, ^(double seconds) {
             if (seconds) times[tab.identifier] = @(seconds);
@@ -226,7 +229,8 @@ static void WithRow(RTBrowserWindow *window, NSString *row, NSInteger space, voi
             done(problem, message);
         };
         // A row that was just made for a new tab or folder can take a moment.
-        RTWaitUntil(^{ return (BOOL)([window rowOf:row] != nil); }, ^(BOOL there) {
+        BOOL folder = Saved(window, row).isFolder;
+        RTWaitUntil(^{ return (BOOL)([window rowOf:row] && !(folder && RTFolderPanelClosing())); }, ^(BOOL there) {
             if (there) use([window rowOf:row], after);
             else after(kFailed, @"Radian's sidebar isn't showing that.");
         });
@@ -317,7 +321,10 @@ static void Show(RTThing *thing, Done done) {
 
 static void Close(RTThing *thing, Done done) {
     NSString *identifier = thing.tab.identifier;
-    if (!thing.tab) return done(nil, nil);
+    if (!thing.tab) {
+        RTAgentClosed(thing.saved.identifier);
+        return done(nil, nil);
+    }
     BOOL (^closed)(void) = ^{ return (BOOL)(!RTTabWithIdentifier(identifier, NULL) || (thing.tab.pinned && RTTabWithIdentifier(identifier, NULL).asleep)); };
     if (!RTCloseTab(thing.tab)) return Change(thing.window, thing.row, thing.space, @"that tab", ^(NSView *row) { return RTPickForTab(row, @"Close"); }, closed, done);
     RTWaitUntil(closed, ^(BOOL worked) { worked ? done(nil, nil) : done(kFailed, @"The tab is still open. Its page may be asking whether to leave."); });
@@ -400,6 +407,26 @@ static void Nest(RTBrowserWindow *window, NSString *folder, NSString *parent, vo
     });
 }
 
+/// Puts tabs in the agents' folder. The ones in it already can be in another folder there, and stay.
+static void FileForAgents(NSArray<NSString *> *tabs, RTBrowserWindow *window, BOOL collapsed, Done done) {
+    NSInteger space = Thing(tabs.firstObject).space;
+    NSString *folder = RTAgentFolder(window, space);
+    if (!folder) return MakeFolder(window, nil, tabs, @"Agents", ^(NSString *made, NSString *problem, NSString *message) {
+        if (made) RTAgentFiled(problem ? @[] : tabs, made);
+        if (problem || !collapsed) return done(problem, message);
+        Toggle(window, made, YES, done);
+    });
+    BOOL closed = ![window.expanded containsObject:folder];
+    EachUntilProblem(tabs, ^(NSString *tab, Done next) {
+        RTThing *thing = Thing(tab);
+        for (RTSavedItem *in = Saved(window, thing.saved.folder); in; in = Saved(window, in.folder)) if ([in.identifier isEqual:folder]) thing = nil;
+        thing ? MoveIntoFolder(thing, folder, next) : next(nil, nil);
+    }, ^(NSString *problem, NSString *message) {
+        if (!problem) RTAgentFiled(tabs, folder);
+        problem ? done(problem, message) : Toggle(window, folder, closed, done);
+    });
+}
+
 #pragma mark Operations
 
 /// Thrown while an operation is checked.
@@ -441,7 +468,7 @@ static NSString *Group(id value, RTBrowserWindow *window) {
     NSString *asked = RTText(value);
     if (!asked) @throw Problem(@"bad_request", @"group must be a folder's id or name");
     NSMutableArray<RTSavedItem *> *named = [NSMutableArray array], *here = [NSMutableArray array];
-    for (RTSavedItem *item in window.saved) {
+    for (RTSavedItem *item in RTSavedForAgents(window)) {
         if (!item.isFolder) continue;
         if ([GroupName(item) isEqual:asked]) return item.identifier;
         if ([item.title caseInsensitiveCompare:asked] != NSOrderedSame) continue;
@@ -464,6 +491,12 @@ static NSArray<NSString *> *Texts(NSDictionary *op, NSString *key) {
     return value;
 }
 
+static BOOL MayUse(RTThing *thing) {
+    if (!thing || !RTAgentsApart()) return thing != nil;
+    if (thing.tab) return [[RTTabsForAgents(thing.window) valueForKey:@"identifier"] containsObject:thing.tab.identifier];
+    return [[RTSavedForAgents(thing.window) valueForKey:@"identifier"] containsObject:thing.saved.identifier];
+}
+
 /// The tabs an operation names. "$2" is every tab operation 2 made or changed.
 static NSArray<NSString *> *TabsIn(NSDictionary *op, NSString *key, NSArray<NSDictionary *> *results, BOOL checking) {
     NSMutableOrderedSet<NSString *> *tabs = [NSMutableOrderedSet orderedSet];
@@ -474,7 +507,7 @@ static NSArray<NSString *> *TabsIn(NSDictionary *op, NSString *key, NSArray<NSDi
             continue;
         }
         RTThing *thing = Thing(each);
-        if (!thing) @throw Problem(@"no_tab", @"Radian has no tab %@.", each);
+        if (!MayUse(thing)) @throw Problem(@"no_tab", @"Radian has no tab %@.", each);
         [tabs addObject:thing.identifier];
     }
     return tabs.array;
@@ -502,6 +535,24 @@ static NSDictionary<NSString *, NSArray<NSString *> *> *Known(void) {
     return known;
 }
 
+/// Agents that are kept apart can only move things around in their own folder.
+static void CheckApart(NSDictionary *op, NSString *name, RTBrowserWindow *window) {
+    NSString *why = @"Agents are kept to their own folder, so";
+    if ([name isEqual:@"tab.pin"] || [name isEqual:@"tab.unpin"] || RTText(op[@"pin"]) || RTText(op[@"before"]) || RTText(op[@"after"])) @throw Problem(@"agents_apart", @"%@ their tabs can't be pinned, or go anywhere else.", why);
+    if ([name isEqual:@"tab.move"] && !RTText(op[@"group"])) @throw Problem(@"agents_apart", @"%@ their tabs can't leave it. Give a folder in it.", why);
+    if (![name hasPrefix:@"group."] || !RTText(op[@"group"]) || Reference(op[@"group"]) >= 0 || [name isEqual:@"group.close"]) return;
+    NSString *group = Group(op[@"group"], window);
+    if ([group isEqual:RTAgentFolder(window, Saved(window, group).space)]) @throw Problem(@"agents_apart", @"%@ that folder itself can't be changed.", why);
+    if ([name isEqual:@"group.update"]) return;
+    if (RTText(op[@"profile"])) @throw Problem(@"agents_apart", @"%@ it can't go to another space.", why);
+    NSSet *mine = [NSSet setWithArray:[RTSavedForAgents(window) valueForKey:@"identifier"]];
+    NSMutableArray<NSString *> *within = [NSMutableArray arrayWithObject:group];
+    for (NSUInteger index = 0; index < within.count; index++) for (RTSavedItem *item in window.saved) if ([item.folder isEqual:within[index]]) {
+        if (item.isFolder) [within addObject:item.identifier];
+        else if (![mine containsObject:item.identifier]) @throw Problem(@"agents_apart", @"Someone put a tab of their own in that folder, so it has to stay.");
+    }
+}
+
 /// Throws if the operation can't work, before any of them is done.
 static void Check(NSDictionary *op, NSUInteger index) {
     NSString *name = [op isKindOfClass:NSDictionary.class] ? RTText(op[@"op"]) : nil;
@@ -526,8 +577,9 @@ static void Check(NSDictionary *op, NSUInteger index) {
     for (NSString *key in @[ @"before", @"after" ]) {
         if (!op[key] || op[key] == NSNull.null) continue;
         if (group) @throw Problem(@"unsupported", @"Radian can't put a folder at a place from here. Leave out %@.", key);
-        if (Reference(op[key]) < 0 && !Thing(RTText(op[key]))) @throw Problem(@"no_tab", @"Radian has no tab %@.", op[key]);
+        if (Reference(op[key]) < 0 && !MayUse(Thing(RTText(op[key])))) @throw Problem(@"no_tab", @"Radian has no tab %@.", op[key]);
     }
+    if (RTAgentsApart()) CheckApart(op, name, window);
     if ([name isEqual:@"tab.move"] && RTText(op[@"window"])) for (NSString *tab in TabsIn(op, @"tabs", nil, YES)) if (![Thing(tab).window.identifier isEqual:window.identifier]) @throw Problem(@"unsupported", @"Radian can't move a tab to another window from here.");
     if ([name isEqual:@"tab.move"] && RTText(op[@"profile"])) for (NSString *tab in TabsIn(op, @"tabs", nil, YES)) if (Thing(tab).space != SpaceIn(op, window)) @throw Problem(@"wrong_profile", @"A tab can't change spaces, because each has its own sign-ins. Open its address there instead.");
 }
@@ -596,11 +648,15 @@ static void Do(NSDictionary *op, NSArray<NSDictionary *> *results, Finish finish
                 if (RTText(op[@"pin"])) return EachUntilProblem(opened, ^(NSString *tab, Done next) { Pin(Thing(tab), op[@"pin"], next); }, done);
                 return done(nil, nil);
             }
-            MakeFolder(window, parent, all, RTText(op[@"name"]), ^(NSString *made, NSString *bad, NSString *why) {
+            void (^make)(NSString *, void (^)(NSString *, NSString *, NSString *)) = ^(NSString *into, void (^made)(NSString *, NSString *, NSString *)) { MakeFolder(window, into, all, RTText(op[@"name"]), made); };
+            void (^made)(NSString *, NSString *, NSString *) = ^(NSString *made, NSString *bad, NSString *why) {
                 Finish end = ^(NSDictionary *none, NSString *worse, NSString *reason) { finish(GroupResult(name, Saved(window, made), all), worse, reason); };
                 if (bad || !op[@"collapsed"]) return end(nil, bad, why);
                 Toggle(window, made, [op[@"collapsed"] boolValue], ^(NSString *worse, NSString *reason) { end(nil, worse, reason); });
-            });
+            };
+            if (!RTAgentsApart() || parent) return make(parent, made);
+            if (!all.count) return finish(nil, @"agents_apart", @"Agents are kept to their own folder, and a folder in it needs a tab.");
+            FileForAgents(all, window, NO, ^(NSString *bad, NSString *why) { bad ? finish(nil, bad, why) : make(RTAgentFolder(window, Thing(all.firstObject).space), made); });
         });
     }
     if ([name isEqual:@"tab.move"]) {
@@ -660,6 +716,7 @@ static void Do(NSDictionary *op, NSArray<NSDictionary *> *results, Finish finish
             return Change(window, group, item.space, @"that folder", ^(NSView *row) { return RTPickFromListForFolder(row, @"Move to", [others valueForKey:@"name"], index); }, ^{ return (BOOL)(Saved(window, group).space == space); }, groupDone);
         }
         if (!op[@"parent"]) return groupDone(nil, nil);
+        if (!parent && RTAgentsApart()) parent = RTAgentFolder(window, item.space);
         if (item.folder == parent || [item.folder isEqual:parent]) return groupDone(nil, nil);
         for (RTSavedItem *above = Saved(window, parent); above; above = Saved(window, above.folder)) if ([above.identifier isEqual:group]) return groupDone(@"bad_request", @"A folder can't go inside itself.");
         return Nest(window, group, parent, ^(NSString *made, NSString *problem, NSString *message) { finish(GroupResult(name, Saved(window, made) ?: item, @[]), problem, message); });
@@ -667,7 +724,7 @@ static void Do(NSDictionary *op, NSArray<NSDictionary *> *results, Finish finish
     NSMutableArray<NSString *> *within = [NSMutableArray arrayWithObject:group];
     NSMutableArray<NSString *> *open = [NSMutableArray array];
     for (NSUInteger index = 0; index < within.count; index++) for (RTSavedItem *each in Inside(window.saved, within[index], item.space)) if (each.isFolder) [within addObject:each.identifier];
-    for (RTRadianTab *tab in window.tabs) if (tab.saved && [within containsObject:Saved(window, tab.saved).folder ?: @""]) [open addObject:tab.identifier];
+    for (RTRadianTab *tab in RTTabsForAgents(window)) if (tab.saved && [within containsObject:Saved(window, tab.saved).folder ?: @""]) [open addObject:tab.identifier];
     // Radian keeps saved tabs when they're closed, so closing a folder closes its pages.
     if ([name isEqual:@"group.close"]) return EachUntilProblem(open, ^(NSString *tab, Done next) { Close(Thing(tab), next); }, groupDone);
     NSString *pick = [name isEqual:@"group.ungroup"] ? @"Delete folder and keep tabs" : @"Delete folder and remove tabs";
@@ -728,6 +785,37 @@ static void Apply(NSArray *ops, RTReply reply) {
             next(bad.reason ? bad.name : kFailed, bad.reason ?: @"Radian couldn't do that.");
         }
     }, end);
+}
+
+void RTFileAgentTabs(NSArray<NSString *> *tabs, RTBrowserWindow *window, BOOL collapsed, void (^done)(BOOL worked)) {
+    if (sApplying) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 20 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{ RTFileAgentTabs(tabs, window, collapsed, done); });
+        return;
+    }
+    // Some may have closed since.
+    tabs = [tabs filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSString *tab, id bindings) { return Thing(tab) != nil; }]];
+    window = RTWindowWithIdentifier(window.identifier);
+    if (!tabs.count || !window) return done(NO);
+    sApplying = YES;
+    RTHideFolderPanels(YES);
+    FileForAgents(tabs, window, collapsed, ^(NSString *problem, NSString *message) {
+        sApplying = NO;
+        RTHideFolderPanels(NO);
+        done(!problem);
+    });
+}
+
+BOOL RTForgetSaved(NSString *saved, RTBrowserWindow *window) {
+    NSView *row = sApplying ? nil : [window rowOf:saved];
+    return row && RTPickForTab(row, @"Remove from Saved Tabs");
+}
+
+void RTDeleteFolder(NSString *folder, RTBrowserWindow *window) {
+    NSView *row = sApplying || RTFolderPanelClosing() ? nil : [window rowOf:folder];
+    if (!row) return;
+    RTHideFolderPanels(YES);
+    RTPickForFolder(row, @"Delete folder and remove tabs");
+    RTHideFolderPanels(NO);
 }
 
 void RTAddLayoutMethods(void) {

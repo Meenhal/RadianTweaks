@@ -72,6 +72,9 @@ export const UNKNOWN = Symbol("unknown");
 export const NO_PAGE =
   "The user isn't on a web page right now (New Tab or another Radian view). " +
   "Open a tab of this session's own with `radian open <url>`, or pick one with `radian tab list` and `radian tab <id>`";
+export const APART =
+  "Agents are kept to the tabs they opened, and the one the user is looking at isn't one of those. Open the page with " +
+  "`radian open <url>`. The user can change this in Settings > Tweaks > Keep Agents in Their Own Folder";
 export const NO_SESSION_TAB =
   "This session has no tab yet, and it never takes the user's tab on its own. `radian open <url>` opens a " +
   "background tab of its own; to work in the tab the user is looking at, pick it first with `radian tab active`";
@@ -1215,6 +1218,7 @@ export class State extends Refs implements temptabs.TempTabState {
     }
     if (answer === null) return null;
     if (typeof answer !== "object" || Array.isArray(answer)) return UNKNOWN;
+    if ((answer as Json)["apart"] === true) throw new BrowseError(APART, null, "agents_apart");
     const targetId = (answer as Json)["targetId"];
     if (targetId === undefined || targetId === null) return null;
     return typeof targetId === "string" ? targetId : UNKNOWN;

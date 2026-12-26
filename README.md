@@ -48,6 +48,8 @@ It's a trimmed copy of [Ardia's command line tool](https://github.com/ardia-brow
 
 While it's on, any program running as you can see and change every page you're signed in to. Web pages, other people on your Mac and other computers can't get in, and private windows are left out.
 
+**Keep Agents in Their Own Folder** limits that to tabs agents opened. Those go in an Agents folder, and closed ones don't pile up in it. Your other tabs, history and pinned tabs, and Radian's menus are off limits. Drag a tab out of the folder to keep it for yourself. It stops agents that use the `radian` command from getting into your tabs, but their own tabs are signed in to the same sites, and it's no protection from a malicious program on your Mac.
+
 ## The `radiantweaks` command
 
 `install.sh` also adds this if you have [Rust](https://rustup.rs). Changes show up in Radian straight away.

@@ -25,6 +25,7 @@ The design follows [DiaTweaks](https://github.com/JaceThings/DiaTweaks). It has 
 `make patch NAME=HideFooButton` starts one in `src/dylib/Patches`. It then has a switch in Settings, a place in `radiantweaks list` and in the tests.
 
 - To hide something, set `.hides` to its view class. To find that, run `defaults write com.radiantweaks devTools -bool YES`, reopen Radian and choose **Help > RadianTweaks: Copy View Tree**.
+- For an option of another tweak, set `.partOf` to that tweak's key.
 - For anything else, add hooks with `RTHook` in `.install`, change open windows in `.apply`, and list the classes it needs in `.classes`. If it needs something that isn't a class, check for that in `.available`. Give it a `.verify` that looks at Radian's views, not at your own hooks.
 - To change a value Radian passes to its SwiftUI views, use `RTChangeEnvironment`. `Updates.m` does. To replace a macOS function Radian calls, use `RTReplaceFunction`.
 - To run a script in web pages, use `RTInstallPageScript`. `Passkeys` does. Pages can send it anything, so check what arrives, and ask `findOrigin:` which site it's from. Never send `Runtime.enable`: sites can tell, and some captchas turn people away for it.
@@ -36,6 +37,8 @@ The design follows [DiaTweaks](https://github.com/JaceThings/DiaTweaks). It has 
 
 - `Control.m` is a socket file only you can open. It lists and changes tabs, folders and spaces, and gives out the port and token of the other part. A method is one `RTAddMethod`.
 - `DevTools.m` is a DevTools connection over `StdPatch/CEF.h`. It doesn't use Radian's own remote debugging, which asks for permission each time, and it never shows a program a private window.
+
+`Agents.m` is the option that keeps agents to their own tabs. Anything new that programs can see or change has to go through `RTTabsForAgents` and `RTSavedForAgents`, or refuse with `agents_apart`.
 
 `tests/command-line.sh` tests both ends. To bring over a fix from [Ardia's tool](https://github.com/ardia-browser/plugins), compare it with the commit in `radian-cli/README.md`. The tool is Apache licensed. The Ardia browser is GPL, so don't copy its code.
 

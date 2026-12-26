@@ -16,6 +16,9 @@ NSDictionary *RTSchema(NSArray<NSString *> *required, NSDictionary *properties);
 /// Nil unless it's text with something in it.
 NSString *RTText(id value);
 
+/// Ends every connection, and lets programs in again if they were.
+void RTRestartCommandLine(void);
+
 void RTAddLayoutMethods(void);
 void RTAddCommandMethods(void);
 void RTAddFileMethods(void);

@@ -1,3 +1,4 @@
+#import "Agents.h"
 #import "Methods.h"
 #import "Tabs.h"
 #import "StdPatch/StdPatch.h"
@@ -88,7 +89,7 @@ static void Look(BOOL quietly) {
         spaces[window.identifier] = @(window.space);
         if (window.window.keyWindow) focused = window.identifier;
         NSInteger place = 0;
-        for (RTRadianTab *tab in window.tabs) {
+        for (RTRadianTab *tab in RTTabsForAgents(window)) {
             RTSeen *seen = now[tab.identifier] = See(tab, window, place++);
             RTSeen *before = sSeen[tab.identifier];
             seen.used = seen.active || !before ? time : before.used;

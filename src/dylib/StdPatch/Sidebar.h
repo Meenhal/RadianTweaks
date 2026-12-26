@@ -20,6 +20,8 @@ BOOL RTRenameTab(NSView *row, NSString *name);
 void RTHideFolderPanels(BOOL hide);
 /// If one opened since then and still is.
 BOOL RTFolderPanelOpen(void);
+/// If one is on its way out. Radian doesn't open another until it's gone.
+BOOL RTFolderPanelClosing(void);
 /// Names the folder it's for if there is a name, and closes it.
 void RTCloseFolderPanel(NSString *name);
 
