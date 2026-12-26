@@ -7,6 +7,7 @@ source scripts/test-env
 export RADIANTWEAKS_TEST=$test/report.json
 cp build/Inspect.dylib $RADIANPATCH_HOME/.new && mv -f $RADIANPATCH_HOME/.new $RADIANPATCH_HOME/RadianTweaks.dylib
 rm -f $RADIANTWEAKS_TEST $RADIANPATCH_HOME/safe-mode.plist
+rm -rf $RADIANPATCH_HOME/cli/RadianControl.sock $RADIANPATCH_HOME/cli/Chromium  # left by a copy that was closed
 $RADIANPATCH_APP/Contents/MacOS/Radian --isolated-profile >$test/test.log 2>&1 & pid=$!
 trap 'close_copy $pid; exit 1' INT TERM
 for _ in {1..240}; do [[ -s $RADIANTWEAKS_TEST ]] && break; kill -0 $pid 2>/dev/null || break; sleep 0.25; done
