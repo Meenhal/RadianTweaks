@@ -89,11 +89,13 @@ static BOOL install(BOOL relaunch) {
 static BOOL purge(void) {
     for (NSString *folder in env("RADIANTWEAKS_LINK_DIR") ? @[ env("RADIANTWEAKS_LINK_DIR") ]
                              : @[ @"/opt/homebrew/bin", @"/usr/local/bin", [NSHomeDirectory() stringByAppendingPathComponent:@".local/bin"] ]) {
-        NSString *link = [folder stringByAppendingPathComponent:@"radiantweaks"];
-        NSString *target = [NSFileManager.defaultManager destinationOfSymbolicLinkAtPath:link error:nil];
-        if ([target.stringByStandardizingPath isEqual:inHome(@"bin/radiantweaks")] && !removeItem(link)) return NO;
+        for (NSString *command in @[ @"radiantweaks", @"radian" ]) {
+            NSString *link = [folder stringByAppendingPathComponent:command];
+            NSString *target = [NSFileManager.defaultManager destinationOfSymbolicLinkAtPath:link error:nil];
+            if ([target.stringByStandardizingPath isEqual:inHome([@"bin/" stringByAppendingString:command])] && !removeItem(link)) return NO;
+        }
     }
-    for (NSString *name in @[ @"bin", @"RadianTweaks.dylib", @"patches.json", @"pristine", @"staged", @"release.plist", @"source-dir", @"safe-mode.plist", @"radianpatch.log", @".lock" ])
+    for (NSString *name in @[ @"bin", @"cli", @"RadianTweaks.dylib", @"patches.json", @"pristine", @"staged", @"release.plist", @"source-dir", @"safe-mode.plist", @"radianpatch.log", @".lock" ])
         if (!removeItem(inHome(name))) return NO;
     [NSUserDefaults.standardUserDefaults removePersistentDomainForName:env("RADIANTWEAKS_DOMAIN") ?: @"com.radiantweaks"];
     if (rmdir(gHome.fileSystemRepresentation) != 0) printf("Kept %s, because it has other files in it.\n", gHome.UTF8String);

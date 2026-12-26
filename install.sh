@@ -21,22 +21,27 @@ fi
 home="${RADIANPATCH_HOME:-$HOME/Library/Application Support/RadianTweaks}"
 mkdir -p "$home/bin"
 # Renamed into place, so an open Radian keeps the add-on it has loaded.
-put() { cp "$1" "$home/.new" && mv -f "$home/.new" "$home/$2"; }
+put() { cp -c "$1" "$home/.new" && mv -f "$home/.new" "$home/$2"; }
 put build/RadianTweaks.dylib RadianTweaks.dylib
 put build/patches.json patches.json
 put build/radianpatch bin/radianpatch
 put build/safari-passkey bin/safari-passkey
+put build/radian-libc.so bin/radian-libc.so
+put build/radian bin/radian
 [ -z "$command" ] || put "$command" bin/radiantweaks
 rm -rf "$home/release.plist" "$home/staged"  # this is a build from source now
 xattr -dr com.apple.quarantine "$home" 2>/dev/null || true
 
-if [ -n "$command" ]; then
-    if [ -n "${RADIANTWEAKS_LINK_DIR:-}" ]; then links=$RADIANTWEAKS_LINK_DIR
-    elif [ -w /opt/homebrew/bin ]; then links=/opt/homebrew/bin
-    else links="$HOME/.local/bin"; fi
-    mkdir -p "$links"
-    if [ -L "$links/radiantweaks" ] || [ ! -e "$links/radiantweaks" ]; then ln -sfh "$home/bin/radiantweaks" "$links/radiantweaks"; fi
-    case ":$PATH:" in *":$links:"*) ;; *) echo "Add $links to your PATH to run radiantweaks." ;; esac
-fi
+if [ -n "${RADIANTWEAKS_LINK_DIR:-}" ]; then links=$RADIANTWEAKS_LINK_DIR
+elif [ -w /opt/homebrew/bin ]; then links=/opt/homebrew/bin
+else links="$HOME/.local/bin"; fi
+mkdir -p "$links"
+for name in radian ${command:+radiantweaks}; do
+    # Another program can have a radian command.
+    other=$(command -v $name || true)
+    if [ -n "$other" ] && [ "$(realpath "$other")" != "$(realpath "$home/bin/$name")" ]; then echo "Kept your own $name command, $other. The one from RadianTweaks is $home/bin/$name."
+    elif [ -L "$links/$name" ] || [ ! -e "$links/$name" ]; then ln -sfh "$home/bin/$name" "$links/$name"; fi
+done
+case ":$PATH:" in *":$links:"*) ;; *) echo "Add $links to your PATH to run radian${command:+ and radiantweaks}." ;; esac
 
 "$home/bin/radianpatch" install

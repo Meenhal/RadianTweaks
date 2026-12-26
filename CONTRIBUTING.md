@@ -11,6 +11,7 @@
 | `src/dylib/SafeMode`, `Updates`, `Test`, `DevTools` | What their names say |
 | `src/passkey` | Asks Safari for a passkey, for the Passkeys tweak |
 | `src/radianpatch` | Puts the add-on into Radian, takes it out, and handles updates |
+| `radian-cli` | The `radian` command, a changed copy of Ardia's |
 | `cli` | The `radiantweaks` command |
 
 The design follows [DiaTweaks](https://github.com/JaceThings/DiaTweaks). It has no license, so don't copy its code. Two things are different because Radian is:
@@ -29,12 +30,21 @@ The design follows [DiaTweaks](https://github.com/JaceThings/DiaTweaks). It has 
 - To run a script in web pages, use `RTInstallPageScript`. `Passkeys` does. Pages can send it anything, so check what arrives, and ask `findOrigin:` which site it's from. Never send `Runtime.enable`: sites can tell, and some captchas turn people away for it.
 - Radian's class names go in `StdPatch/Radian.h`.
 
+## The command line
+
+`radian-cli` is the `radian` command, in TypeScript. `scripts/get-bun` downloads the version of [Bun](https://bun.sh) that `make` builds it with, into `build/bun`. In Radian, `Patches/CommandLine` answers it. It has two parts:
+
+- `Control.m` is a socket file only you can open. It lists and changes tabs, folders and spaces, and gives out the port and token of the other part. A method is one `RTAddMethod`.
+- `DevTools.m` is a DevTools connection over `StdPatch/CEF.h`. It doesn't use Radian's own remote debugging, which asks for permission each time, and it never shows a program a private window.
+
+`tests/command-line.sh` tests both ends. To bring over a fix from [Ardia's tool](https://github.com/ardia-browser/plugins), compare it with the commit in `radian-cli/README.md`. The tool is Apache licensed. The Ardia browser is GPL, so don't copy its code.
+
 ## Testing
 
 Nothing here touches your own Radian. Tests use a separate copy in `build/test`, and only one is open at a time. It stays behind your desktop, except in `tests/passkeys.sh`, which needs it in front for a few seconds.
 
 - `make check` runs without Radian. It tests the patcher on a stand-in app.
-- `make test` tries every tweak, alone and in pairs, in the copy. It also signs in to a test page with a stand-in for Safari, and has Radian's installer update a stand-in app with tweaks in it.
+- `make test` tries every tweak, alone and in pairs, in the copy. It also uses the `radian` command on test pages, signs in to a test page with a stand-in for Safari, and has Radian's installer update a stand-in app with tweaks in it.
 - `scripts/test-copy --open` opens the copy to try things yourself.
 - `scripts/inspect page Tweaks "Hide Add Tab Button"` presses things in Settings and saves pictures of the result.
 

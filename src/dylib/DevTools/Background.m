@@ -1,5 +1,7 @@
 // Only for tests. Keeps the test copy behind the desktop, so it never takes the screen or the keyboard from
-// whoever is using this Mac, while Radian thinks it's in front. Turned on by RT_BACKGROUND.
+// whoever is using this Mac, while Radian thinks it's in front. Turned on by RT_BACKGROUND=1. With
+// RT_BACKGROUND=inactive Radian knows that another app is in front, and with RT_BACKGROUND=covered also that nobody
+// can see its windows, like when another app is fullscreen.
 #import <AppKit/AppKit.h>
 #import <Carbon/Carbon.h>
 #import <objc/runtime.h>
@@ -37,9 +39,6 @@ __attribute__((constructor)) static void Background(void) {
     Class app = NSApplication.class, window = NSWindow.class;
     Replace(app, @selector(activateIgnoringOtherApps:), ^(id self, BOOL others) {});
     Replace(app, @selector(activate), ^(id self) {});
-    Replace(app, @selector(isActive), ^BOOL(id self) { return YES; });
-    Replace(app, @selector(keyWindow), ^NSWindow *(id self) { return sKey; });
-    Replace(app, @selector(mainWindow), ^NSWindow *(id self) { return sKey; });
     void (*policy)(id, SEL, NSInteger) = (void *)class_getMethodImplementation(app, @selector(setActivationPolicy:));
     Replace(app, @selector(setActivationPolicy:), ^BOOL(NSApplication *self, NSInteger wanted) { policy(self, @selector(setActivationPolicy:), NSApplicationActivationPolicyAccessory); return YES; });
 
@@ -49,6 +48,14 @@ __attribute__((constructor)) static void Background(void) {
         order(self, @selector(orderWindow:relativeTo:), place, other);
         if (place == NSWindowOut && sKey == self) sKey = nil;
     });
+    if (!strcmp(getenv("RT_BACKGROUND"), "covered")) return;
+    // Radian stops drawing in a window nobody can see.
+    Replace(window, @selector(occlusionState), ^NSWindowOcclusionState(NSWindow *self) { return NSWindowOcclusionStateVisible; });
+    if (!strcmp(getenv("RT_BACKGROUND"), "inactive")) return;
+
+    Replace(app, @selector(isActive), ^BOOL(id self) { return YES; });
+    Replace(app, @selector(keyWindow), ^NSWindow *(id self) { return sKey; });
+    Replace(app, @selector(mainWindow), ^NSWindow *(id self) { return sKey; });
     Replace(window, @selector(orderFrontRegardless), ^(NSWindow *self) { [self orderWindow:NSWindowAbove relativeTo:0]; });
     Replace(window, @selector(orderFront:), ^(NSWindow *self, id sender) { [self orderWindow:NSWindowAbove relativeTo:0]; });
     Replace(window, @selector(makeKeyAndOrderFront:), ^(NSWindow *self, id sender) { [self orderWindow:NSWindowAbove relativeTo:0]; SetKey(self); });
@@ -56,6 +63,4 @@ __attribute__((constructor)) static void Background(void) {
     Replace(window, @selector(makeMainWindow), ^(NSWindow *self) {});
     Replace(window, @selector(isKeyWindow), ^BOOL(NSWindow *self) { return self == sKey; });
     Replace(window, @selector(isMainWindow), ^BOOL(NSWindow *self) { return self == sKey; });
-    // Radian stops drawing in a window nobody can see.
-    Replace(window, @selector(occlusionState), ^NSWindowOcclusionState(NSWindow *self) { return NSWindowOcclusionStateVisible; });
 }

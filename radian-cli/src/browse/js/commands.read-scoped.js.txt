@@ -1,0 +1,1 @@
+(s) => { const found = radianBrowse.queryAll(s); return {matched: found.length, text: found.map((el) => radianBrowse.readable(el)).filter(Boolean).join('\n\n')}; }

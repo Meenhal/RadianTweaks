@@ -15,7 +15,7 @@ PAGE := src/dylib/Patches/Passkeys/page.js
 embed = -Xlinker -sectcreate -Xlinker __TEXT -Xlinker $1 -Xlinker $2
 LINK := swiftc -target $(TARGET) -emit-library $(FRAMEWORKS) -Xlinker -install_name -Xlinker @rpath/RadianTweaks.dylib $(call embed,__passkeys_js,$(PAGE))
 
-all: build/radianpatch build/safari-passkey build/RadianTweaks.dylib build/patches.json
+all: build/radian build/radianpatch build/safari-passkey build/RadianTweaks.dylib build/patches.json
 
 build/RadianTweaks.dylib: $(OBJS) $(PAGE)
 	$(LINK) -o $@ $(OBJS)
@@ -44,6 +44,14 @@ build/safari-passkey: $(wildcard src/passkey/*) Makefile
 	swiftc -target $(TARGET) -swift-version 5 -O $(call embed,__safari_js,src/passkey/safari.js) -o $@ src/passkey/main.swift
 	codesign --force --sign - --identifier com.radiantweaks.safari-passkey --options runtime --entitlements src/passkey/entitlements.plist $@
 
+# The radian command, with the version of RadianTweaks.
+BUN := build/bun/bun-1.4.5
+build/radian: $(shell find radian-cli -type f ! -name '*.md') | $(BUN)
+	radian-cli/scripts/build $(abspath $(BUN)) $(abspath build) $(or $(patsubst v%,%,$(RADIANTWEAKS_VERSION)),0.0.0)
+
+$(BUN):
+	scripts/get-bun
+
 # Everything that runs without Radian.
 check: check-patches check-cli check-safe-mode check-install check-releases check-check-radian check-update-radian
 
@@ -65,6 +73,7 @@ build/safe-mode: tests/safe-mode.m src/dylib/SafeMode/SafeMode.m $(HEADERS)
 # Every tweak in every pair, in a separate copy of Radian, and an update with Radian's own installer.
 test: all build/Inspect.dylib
 	./test.sh
+	tests/command-line.sh
 	tests/passkeys.sh
 	tests/update.sh
 

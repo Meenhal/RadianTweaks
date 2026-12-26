@@ -1,0 +1,11 @@
+#!/bin/sh
+# Downloads the Bun that builds the radian command to build/bun. It isn't installed anywhere else.
+set -eu
+cd "$(dirname "$0")/.."
+version=1.4.5 digest=b5d6bc2e13caf14e57c89661e89efd073ff16165b41bfe43882616410609cd10
+mkdir -p build; work=$(mktemp -d build/bun.XXXXXX); trap 'rm -rf "$work"' EXIT
+echo "Downloading Bun $version, which builds the radian command..." >&2
+curl -fsSL --proto '=https' --proto-redir '=https' --max-time 600 -o "$work/bun.zip" "https://github.com/oven-sh/bun/releases/download/bun-v$version/bun-darwin-aarch64.zip"
+[ "$(shasum -a 256 "$work/bun.zip" | cut -d' ' -f1)" = "$digest" ] || { echo "The Bun download is damaged. Try again." >&2; exit 1; }
+ditto -x -k "$work/bun.zip" "$work"
+mkdir -p build/bun; mv -f "$work/bun-darwin-aarch64/bun" build/bun/bun-$version

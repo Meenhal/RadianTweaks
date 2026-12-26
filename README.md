@@ -33,6 +33,21 @@ It needs two things turned on, and tells you if one is missing:
 
 Suggesting passkeys while you type in a field, and passkeys in a frame inside another site, don't work. If you have an extension that does the same thing, turn it off.
 
+## Command Line
+
+With **Command Line** on, agents and scripts on your Mac can use Radian with the `radian` command: read and fill in pages in background tabs, with the sites you're signed in to, and organize tabs, folders and spaces.
+
+```sh
+radian open example.com --read
+radian tabs
+radian skills install   # teaches your agents the command
+radian --help
+```
+
+It's a trimmed copy of [Ardia's command line tool](https://github.com/ardia-browser/plugins), made to work with Radian. Some things have other names: a group is a folder of saved tabs, and a profile is a space.
+
+While it's on, any program running as you can see and change every page you're signed in to. Web pages, other people on your Mac and other computers can't get in, and private windows are left out.
+
 ## The `radiantweaks` command
 
 `install.sh` also adds this if you have [Rust](https://rustup.rs). Changes show up in Radian straight away.
@@ -68,4 +83,4 @@ The add-on runs inside your browser with everything Radian is allowed to do, lik
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The `radian` command is a changed copy of Ardia's, under the [Apache License 2.0](radian-cli/LICENSE). [Its readme](radian-cli/README.md) lists the changes and the other software in it.
