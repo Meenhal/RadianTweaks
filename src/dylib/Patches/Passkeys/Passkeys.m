@@ -8,6 +8,7 @@
 
 static RTPatch *sPatch;
 static NSString *sRequest;  // one at a time
+static RTWebPage *sPage;    // that asked
 static NSTask *sSafari;     // closing its input cancels it
 
 static NSString *Helper(void) { return RTSupport(@"bin/safari-passkey"); }
@@ -20,6 +21,7 @@ static void Cancel(void) {
     [[sSafari.standardInput fileHandleForWriting] closeAndReturnError:nil];
     sSafari = nil;
     sRequest = nil;
+    sPage = nil;
 }
 
 /// Something people have to turn on once.
@@ -66,6 +68,7 @@ static void Ask(NSDictionary *request, void (^done)(NSDictionary *answer)) {
 }
 
 static void Received(RTWebPage *page, NSString *text) {
+    if (!text) return page == sPage ? Cancel() : (void)0;
     NSDictionary *message = [NSJSONSerialization JSONObjectWithData:[text dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
     if (![message isKindOfClass:NSDictionary.class]) return;
     NSString *request = message[@"id"], *kind = message[@"kind"];
@@ -76,11 +79,12 @@ static void Received(RTWebPage *page, NSString *text) {
     if (sSafari) return answer(Error(@"NotAllowedError", @"Another passkey request is open."));
     if (![@[ @"get", @"create" ] containsObject:kind] || ![message[@"publicKey"] isKindOfClass:NSDictionary.class]) return;
     sRequest = request;
+    sPage = page;
     [page findOrigin:^(NSString *origin) {
         if (![sRequest isEqual:request] || sSafari) return;
         BOOL allowed = [origin hasPrefix:@"https://"] || [[NSURL URLWithString:origin ?: @""].host isEqual:@"localhost"];
         if (!allowed || !NSApp.active) {
-            sRequest = nil;
+            Cancel();
             return answer(Error(@"NotAllowedError", @"The page isn't in front."));
         }
         // Safari counts from the top of the main screen.

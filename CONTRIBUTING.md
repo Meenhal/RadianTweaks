@@ -26,7 +26,7 @@ The design follows [DiaTweaks](https://github.com/JaceThings/DiaTweaks). It has 
 - To hide something, set `.hides` to its view class. To find that, run `defaults write com.radiantweaks devTools -bool YES`, reopen Radian and choose **Help > RadianTweaks: Copy View Tree**.
 - For anything else, add hooks with `RTHook` in `.install`, change open windows in `.apply`, and list the classes it needs in `.classes`. If it needs something that isn't a class, check for that in `.available`. Give it a `.verify` that looks at Radian's views, not at your own hooks.
 - To change a value Radian passes to its SwiftUI views, use `RTChangeEnvironment`. `Updates.m` does. To replace a macOS function Radian calls, use `RTReplaceFunction`.
-- To run a script in web pages, use `RTInstallPageScript`. `Passkeys` does. Pages can send it anything, so check what arrives, and ask `findOrigin:` which site it's from.
+- To run a script in web pages, use `RTInstallPageScript`. `Passkeys` does. Pages can send it anything, so check what arrives, and ask `findOrigin:` which site it's from. Never send `Runtime.enable`: sites can tell, and some captchas turn people away for it.
 - Radian's class names go in `StdPatch/Radian.h`.
 
 ## Testing
@@ -34,7 +34,7 @@ The design follows [DiaTweaks](https://github.com/JaceThings/DiaTweaks). It has 
 Nothing here touches your own Radian. Tests use a separate copy in `build/test`, and only one is open at a time.
 
 - `make check` runs without Radian. It tests the patcher on a stand-in app.
-- `make test` tries every tweak, alone and in pairs, in the copy. It also has Radian's installer update a stand-in app with tweaks in it.
+- `make test` tries every tweak, alone and in pairs, in the copy. It also signs in to a test page with a stand-in for Safari, and has Radian's installer update a stand-in app with tweaks in it.
 - `scripts/test-copy --open` opens the copy to try things yourself.
 - `scripts/inspect page Tweaks "Hide Add Tab Button"` presses things in Settings and saves pictures of the result.
 

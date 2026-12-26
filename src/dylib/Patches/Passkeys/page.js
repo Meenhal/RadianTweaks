@@ -1,7 +1,7 @@
 // Runs in every page, before the page's own scripts. Passkey requests go to Passkeys.m as text, and its
 // answer comes back as an event only this script knows the name of.
 (send) => {
-  if (top !== window || !window.isSecureContext || !window.PublicKeyCredential) return;
+  if (!window.isSecureContext || !window.PublicKeyCredential) return;
   const { get, create } = CredentialsContainer.prototype;
 
   const bytes = (value) =>

@@ -65,6 +65,7 @@ build/safe-mode: tests/safe-mode.m src/dylib/SafeMode/SafeMode.m $(HEADERS)
 # Every tweak in every pair, in a separate copy of Radian, and an update with Radian's own installer.
 test: all build/Inspect.dylib
 	./test.sh
+	tests/passkeys.sh
 	tests/update.sh
 
 # The add-on with src/dylib/DevTools/Inspect.m, for scripts/inspect.
