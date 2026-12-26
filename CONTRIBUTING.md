@@ -31,7 +31,7 @@ The design follows [DiaTweaks](https://github.com/JaceThings/DiaTweaks). It has 
 
 ## Testing
 
-Nothing here touches your own Radian. Tests use a separate copy in `build/test`, and only one is open at a time.
+Nothing here touches your own Radian. Tests use a separate copy in `build/test`, and only one is open at a time. It stays behind your desktop, except in `tests/passkeys.sh`, which needs it in front for a few seconds.
 
 - `make check` runs without Radian. It tests the patcher on a stand-in app.
 - `make test` tries every tweak, alone and in pairs, in the copy. It also signs in to a test page with a stand-in for Safari, and has Radian's installer update a stand-in app with tweaks in it.

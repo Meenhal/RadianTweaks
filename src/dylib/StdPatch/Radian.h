@@ -1,5 +1,11 @@
 // The names of Radian's own classes, in one place for when an update renames them.
 #define RTRadianAddTabRow "SidebarAddTabRow"
+#define RTRadianTabList "SidebarTabListView"
+#define RTRadianTabListContent "SidebarListDocumentView"
+#define RTRadianTabRow "SidebarTabRowView"
+#define RTRadianFolderRow "SidebarFolderRowView"
+#define RTRadianTabArtwork "ArtworkView"
+#define RTRadianSelectedTab "SelectorGlass"
 #define RTRadianProfileButton "SidebarProfileButtonView"
 #define RTRadianSettingsWindow "SettingsWindow"
 #define RTRadianSettingsController "SettingsWindowController"

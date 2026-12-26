@@ -1,0 +1,61 @@
+// Only for tests. Keeps the test copy behind the desktop, so it never takes the screen or the keyboard from
+// whoever is using this Mac, while Radian thinks it's in front. Turned on by RT_BACKGROUND.
+#import <AppKit/AppKit.h>
+#import <Carbon/Carbon.h>
+#import <objc/runtime.h>
+
+static __weak NSWindow *sKey;
+
+static void Replace(Class class, SEL selector, id block) {
+    Method method = class_getInstanceMethod(class, selector);
+    if (method) class_replaceMethod(class, selector, imp_implementationWithBlock(block), method_getTypeEncoding(method));
+}
+
+static void Hide(NSWindow *window) {
+    window.level = CGWindowLevelForKey(kCGDesktopWindowLevelKey) - 1;
+    window.collectionBehavior = NSWindowCollectionBehaviorStationary | NSWindowCollectionBehaviorIgnoresCycle | NSWindowCollectionBehaviorCanJoinAllSpaces;
+}
+
+static BOOL CanBeKey(NSWindow *window) { return window.canBecomeKeyWindow && !window.parentWindow; }
+
+static void SetKey(NSWindow *window) {
+    NSWindow *old = sKey;
+    if (old == window || !CanBeKey(window)) return;
+    sKey = window;
+    if (old) [old resignKeyWindow], [old resignMainWindow];
+    [window becomeKeyWindow];
+    [window becomeMainWindow];
+}
+
+__attribute__((constructor)) static void Background(void) {
+    if (!getenv("RT_BACKGROUND")) return;
+    // Now, or macOS brings it to the front once when it opens.
+    TransformProcessType(&(ProcessSerialNumber){ 0, kCurrentProcess }, kProcessTransformToUIElementApplication);
+    // macOS slows down apps nobody can see.
+    __attribute__((unused)) static id awake;
+    awake = [NSProcessInfo.processInfo beginActivityWithOptions:NSActivityUserInitiated | NSActivityLatencyCritical reason:@"Testing"];
+    Class app = NSApplication.class, window = NSWindow.class;
+    Replace(app, @selector(activateIgnoringOtherApps:), ^(id self, BOOL others) {});
+    Replace(app, @selector(activate), ^(id self) {});
+    Replace(app, @selector(isActive), ^BOOL(id self) { return YES; });
+    Replace(app, @selector(keyWindow), ^NSWindow *(id self) { return sKey; });
+    Replace(app, @selector(mainWindow), ^NSWindow *(id self) { return sKey; });
+    void (*policy)(id, SEL, NSInteger) = (void *)class_getMethodImplementation(app, @selector(setActivationPolicy:));
+    Replace(app, @selector(setActivationPolicy:), ^BOOL(NSApplication *self, NSInteger wanted) { policy(self, @selector(setActivationPolicy:), NSApplicationActivationPolicyAccessory); return YES; });
+
+    void (*order)(id, SEL, NSInteger, NSInteger) = (void *)class_getMethodImplementation(window, @selector(orderWindow:relativeTo:));
+    Replace(window, @selector(orderWindow:relativeTo:), ^(NSWindow *self, NSInteger place, NSInteger other) {
+        if (place != NSWindowOut) Hide(self);
+        order(self, @selector(orderWindow:relativeTo:), place, other);
+        if (place == NSWindowOut && sKey == self) sKey = nil;
+    });
+    Replace(window, @selector(orderFrontRegardless), ^(NSWindow *self) { [self orderWindow:NSWindowAbove relativeTo:0]; });
+    Replace(window, @selector(orderFront:), ^(NSWindow *self, id sender) { [self orderWindow:NSWindowAbove relativeTo:0]; });
+    Replace(window, @selector(makeKeyAndOrderFront:), ^(NSWindow *self, id sender) { [self orderWindow:NSWindowAbove relativeTo:0]; SetKey(self); });
+    Replace(window, @selector(makeKeyWindow), ^(NSWindow *self) { SetKey(self); });
+    Replace(window, @selector(makeMainWindow), ^(NSWindow *self) {});
+    Replace(window, @selector(isKeyWindow), ^BOOL(NSWindow *self) { return self == sKey; });
+    Replace(window, @selector(isMainWindow), ^BOOL(NSWindow *self) { return self == sKey; });
+    // Radian stops drawing in a window nobody can see.
+    Replace(window, @selector(occlusionState), ^NSWindowOcclusionState(NSWindow *self) { return NSWindowOcclusionStateVisible; });
+}

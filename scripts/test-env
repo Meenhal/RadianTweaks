@@ -2,6 +2,8 @@
 radian=${RADIAN:-/Applications/Radian.app}
 test=$PWD/build/test
 export RADIANPATCH_HOME=$test/home RADIANPATCH_APP=$test/Radian.app RADIANTWEAKS_DOMAIN=com.radiantweaks.test RADIANTWEAKS_LINK_DIR=$test/links
+# Keeps the copy behind the desktop, if it has build/Inspect.dylib.
+export RT_BACKGROUND=1
 # Only one test copy is open at a time; the next one waits.
 mkdir -p $test/links; zmodload zsh/system; : >>$test/lock; zsystem flock $test/lock
 

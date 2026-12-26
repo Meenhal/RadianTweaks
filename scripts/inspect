@@ -7,6 +7,10 @@
 #   open:<url>      opens a page
 #   film:<row>      switches to a row and records the animation
 #   key:up key:down window:close appearance scroll:<points>
+#   menu:<title>    chooses a menu item
+#   drag:A>C+10     drags tab A to 10 points below the middle of tab C
+#   tabs            saves the order of the tabs in <name>.txt
+# It runs behind the desktop, so you can keep using your Mac.
 # KEEP=1 keeps the switches from the last time.
 # RT_ARGS overrides Radian's preferences for one run, like "-showsSidebar YES".
 set -uo pipefail
@@ -20,7 +24,7 @@ rm -f $RT_DUMP $RT_DUMP.shot
 cp build/Inspect.dylib $RADIANPATCH_HOME/.new && mv -f $RADIANPATCH_HOME/.new $RADIANPATCH_HOME/RadianTweaks.dylib
 pid=; trap '[[ -n $pid ]] && close_copy $pid; exit 1' INT TERM
 $RADIANPATCH_APP/Contents/MacOS/Radian --isolated-profile ${=RT_ARGS:-} >$test/$name.log 2>&1 & pid=$!
-for _ in {1..160}; do
+for _ in {1..240}; do
   if [[ -s $RT_DUMP.shot ]]; then
     read id shot <$RT_DUMP.shot; screencapture -x -o -l$id $test/$shot.png; rm -f $RT_DUMP.shot
   fi

@@ -5,6 +5,7 @@ cd "${0:A:h}"
 scripts/test-copy || exit 1
 source scripts/test-env
 export RADIANTWEAKS_TEST=$test/report.json
+cp build/Inspect.dylib $RADIANPATCH_HOME/.new && mv -f $RADIANPATCH_HOME/.new $RADIANPATCH_HOME/RadianTweaks.dylib
 rm -f $RADIANTWEAKS_TEST $RADIANPATCH_HOME/safe-mode.plist
 $RADIANPATCH_APP/Contents/MacOS/Radian --isolated-profile >$test/test.log 2>&1 & pid=$!
 trap 'close_copy $pid; exit 1' INT TERM

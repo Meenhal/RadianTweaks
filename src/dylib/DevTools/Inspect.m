@@ -2,9 +2,13 @@
 //   RT_DUMP   output file
 //   RT_LIGHT  set for light mode
 //   RT_STEPS  names to press in order, separated by "|". key:up and key:down press an arrow key.
-//             click:<x>,<y> clicks in the browser window. open:<url> opens a page. window:close closes Settings, which then opens again. appearance switches light and dark.
+//             click:<x>,<y> clicks in the browser window. open:<url> opens a page. menu:<title> chooses a menu item. drag:A>B drags tab A to tab B, or use a
+//             place like C+10 or 80,200. tabs writes down their order.
+//             window:close closes Settings, which then opens again. appearance switches light and dark.
 #import "DevTools/DevTools.h"
 #import "SafeMode/SafeMode.h"
+
+static NSMutableString *problems;  // Radian swallows output, so these go in the file
 
 static NSString *TextIn(NSView *view) {
     for (NSView *sub in view.subviews)
@@ -17,6 +21,23 @@ static BOOL Press(NSView *view, NSString *name) {
     for (NSView *sub in view.subviews.reverseObjectEnumerator) if (!sub.hidden && Press(sub, name)) return YES;
     if (![TextIn(view) isEqualToString:name]) return NO;
     return [view accessibilityPerformPress];
+}
+
+static NSWindow *BrowserWindow(void) {
+    for (NSWindow *window in NSApp.windows)
+        if (window.visible && [NSStringFromClass(window.class) containsString:@"SwitchTrackingWindow"]) return window;
+    return nil;
+}
+
+static BOOL Choose(NSString *title, NSMenu *menu) {
+    [menu update];
+    for (NSMenuItem *item in menu.itemArray) {
+        if (item.submenu ? Choose(title, item.submenu) : item.enabled && [item.title isEqual:title]) {
+            if (!item.submenu) [menu performActionForItemAtIndex:[menu indexOfItem:item]];
+            return YES;
+        }
+    }
+    return NO;
 }
 
 static NSWindow *Settings(void) {
@@ -35,14 +56,15 @@ static void Film(NSView *root, NSMutableString *out) {
         void (^__block __weak weak)(NSView *);
         weak = visit = ^(NSView *view) {
             NSString *name = NSStringFromClass(view.class);
-            for (NSString *moving in @[ @"SidebarSelector", @"SettingsPageView", @"SettingsSectionView", @"SettingsCrumbView" ]) {
+            for (NSString *moving in @[ @"SidebarSelector", @"SettingsPageView", @"SettingsSectionView", @"SettingsCrumbView", @"SidebarAddTabRow", @"SidebarTabRowView", @"SelectorGlass" ]) {
                 CALayer *layer = view.layer.presentationLayer;
                 if ([name hasSuffix:moving] && !view.hiddenOrHasHiddenAncestor)
-                    [out appendFormat:@" %@(%.0f,%.0f a%.2f)", [moving substringFromIndex:[moving hasPrefix:@"Settings"] ? 8 : 0], layer.frame.origin.x, layer.frame.origin.y, layer.opacity];
+                    [out appendFormat:@" %@(%.0f,%.0f a%.2f s%.2f)", [moving substringFromIndex:[moving hasPrefix:@"Settings"] ? 8 : 0], layer.frame.origin.x, layer.frame.origin.y, layer.opacity, layer.transform.m11];
             }
             for (NSView *sub in view.subviews) weak(sub);
         };
         visit(root);
+        visit(BrowserWindow().contentView);
         [out appendString:@"\n"];
     }];
 }
@@ -68,7 +90,62 @@ static void Click(NSString *place) {
     }
 }
 
-static NSMutableString *problems;  // Radian swallows output, so these go in the file
+/// The tabs in the sidebar, from top to bottom.
+static NSArray<NSView *> *Tabs(void) {
+    NSMutableArray *tabs = [NSMutableArray array];
+    for (NSView *tab in RTViews(RTRadianTabRow)) if (tab.window == BrowserWindow() && !tab.hiddenOrHasHiddenAncestor) [tabs addObject:tab];
+    [tabs sortUsingComparator:^NSComparisonResult(NSView *a, NSView *b) { return [@(-[a convertPoint:NSZeroPoint toView:nil].y) compare:@(-[b convertPoint:NSZeroPoint toView:nil].y)]; }];
+    return tabs;
+}
+
+static NSString *TabName(NSView *tab) {
+    for (NSView *view in tab.subviews) if (view.accessibilityLabel.length) return view.accessibilityLabel;
+    return @"-";
+}
+
+/// "x,y" from the top left of the browser window, or the middle of a tab, or below it: "Name+10".
+static NSPoint PlaceNamed(NSString *place) {
+    if ([place containsString:@","]) {
+        NSPoint point = NSPointFromString([NSString stringWithFormat:@"{%@}", place]);
+        return NSMakePoint(point.x, NSHeight(BrowserWindow().frame) - point.y);
+    }
+    NSScanner *scanner = [NSScanner scannerWithString:place];
+    NSString *name = place;
+    double below = 0;
+    [scanner scanUpToCharactersFromSet:[NSCharacterSet characterSetWithCharactersInString:@"+-"] intoString:&name];
+    [scanner scanDouble:&below];
+    for (NSView *tab in Tabs())
+        if ([TabName(tab) isEqual:name]) {
+            NSPoint middle = [tab convertPoint:NSMakePoint(NSMidX(tab.bounds) - 20, NSMidY(tab.bounds)) toView:nil];
+            return NSMakePoint(middle.x, middle.y - below);
+        }
+    [problems appendFormat:@"RT: no tab %@\n", name];
+    return NSZeroPoint;
+}
+
+/// From one place to the next, "a>b>c", and lets go at the last one.
+static void Drag(NSString *places) {
+    NSWindow *window = BrowserWindow();
+    NSMutableArray<NSValue *> *path = [NSMutableArray array];
+    NSPoint last = NSZeroPoint;
+    for (NSString *place in [places componentsSeparatedByString:@">"]) {
+        NSPoint point = PlaceNamed(place);
+        for (int i = 1; path.count && i < 30; i++) [path addObject:@(NSMakePoint(last.x + (point.x - last.x) * i / 30, last.y + (point.y - last.y) * i / 30))];
+        [path addObject:@(point)];
+        last = point;
+    }
+    [window makeKeyAndOrderFront:nil];
+    __block NSUInteger step = 0;
+    NSTimer *timer = [NSTimer timerWithTimeInterval:1 / 60.0 repeats:YES block:^(NSTimer *timer) {
+        BOOL up = step >= path.count + 20;  // rests before letting go
+        if (step == 0 || step < path.count || up)
+            [NSApp postEvent:[NSEvent mouseEventWithType:up ? NSEventTypeLeftMouseUp : step ? NSEventTypeLeftMouseDragged : NSEventTypeLeftMouseDown location:path[MIN(step, path.count - 1)].pointValue modifierFlags:0
+                timestamp:NSProcessInfo.processInfo.systemUptime windowNumber:window.windowNumber context:nil eventNumber:0 clickCount:1 pressure:up ? 0 : 1] atStart:NO];
+        if (up) [timer invalidate];
+        step++;
+    }];
+    [NSRunLoop.mainRunLoop addTimer:timer forMode:NSRunLoopCommonModes];  // also while the mouse is down
+}
 
 static void Finish(NSString *path) {
     RTLaunchSurvived();  // dev/run kills the app next, which would count as a failed launch
@@ -108,6 +185,20 @@ __attribute__((constructor)) static void Inspect(void) {
             [[NSString stringWithFormat:@"%ld %@\n", window.windowNumber, [names.firstObject substringFromIndex:5]] writeToFile:shot atomically:YES encoding:NSUTF8StringEncoding error:nil];
         else if ([names.firstObject isEqual:@"window:close"]) [window close];
         else if ([names.firstObject hasPrefix:@"click:"]) Click([names.firstObject substringFromIndex:6]);
+        else if ([names.firstObject hasPrefix:@"drag:"]) Drag([names.firstObject substringFromIndex:5]);
+        else if ([names.firstObject isEqual:@"tabs"]) {
+            [problems appendString:@"TABS"];
+            for (NSView *tab in Tabs()) [problems appendFormat:@" %@", TabName(tab)];
+            [problems appendString:@"\n"];
+        } else if ([names.firstObject hasPrefix:@"menu:"]) {
+            // Radian's menu items only work while it's in front.
+            static int tries;
+            [NSApp activateIgnoringOtherApps:YES];
+            [BrowserWindow() makeKeyAndOrderFront:nil];
+            if (!Choose([names.firstObject substringFromIndex:5], NSApp.mainMenu) && tries++ < 20) return;
+            if (tries > 20) [problems appendFormat:@"RT: can't choose %@\n", names.firstObject];
+            tries = 0;
+        }
         else if ([names.firstObject hasPrefix:@"open:"])
             [NSApp.delegate application:NSApp openURLs:@[ [NSURL URLWithString:[names.firstObject substringFromIndex:5]] ]];
         else if ([names.firstObject hasPrefix:@"scroll:"]) Scroll(window.contentView, [[names.firstObject substringFromIndex:7] doubleValue]);
@@ -125,7 +216,7 @@ __attribute__((constructor)) static void Inspect(void) {
                 timestamp:NSProcessInfo.processInfo.systemUptime windowNumber:window.windowNumber context:nil characters:text charactersIgnoringModifiers:text
                 isARepeat:NO keyCode:key == NSUpArrowFunctionKey ? 126 : 125]];
         } else if (!Press(window.contentView, names.firstObject)) [problems appendFormat:@"RT: nothing called %@\n", names.firstObject];
-        wait = [names.firstObject hasPrefix:@"open:"] ? 12 : [names.firstObject hasPrefix:@"film:"] ? 5 : 2;
+        wait = [names.firstObject hasPrefix:@"open:"] ? 7 : [names.firstObject hasPrefix:@"film:"] || [names.firstObject hasPrefix:@"drag:"] ? 5 : 2;
         [names removeObjectAtIndex:0];
     }];
 }
