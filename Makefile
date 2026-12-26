@@ -38,9 +38,11 @@ build/radianpatch: $(wildcard src/radianpatch/*) Makefile
 	@mkdir -p build
 	clang $(CFLAGS) -DRT_REPO='"$(REPO)"' -framework AppKit -o $@ $(filter %.m,$^)
 
-build/safari-passkey: src/passkey/main.swift src/passkey/safari.js Makefile
+# macOS asks people to let this one control Safari, so it's signed for that, and nothing can be loaded into it.
+build/safari-passkey: $(wildcard src/passkey/*) Makefile
 	@mkdir -p build
-	swiftc -target $(TARGET) -swift-version 5 -O $(call embed,__safari_js,src/passkey/safari.js) -o $@ $<
+	swiftc -target $(TARGET) -swift-version 5 -O $(call embed,__safari_js,src/passkey/safari.js) -o $@ src/passkey/main.swift
+	codesign --force --sign - --identifier com.radiantweaks.safari-passkey --options runtime --entitlements src/passkey/entitlements.plist $@
 
 # Everything that runs without Radian.
 check: check-patches check-cli check-safe-mode check-install check-releases check-check-radian check-update-radian

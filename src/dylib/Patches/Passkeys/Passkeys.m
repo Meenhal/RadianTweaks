@@ -26,9 +26,9 @@ static void Cancel(void) {
 static void Explain(NSString *missing) {
     BOOL permission = [missing isEqual:@"automation"];
     NSAlert *alert = [NSAlert new];
-    alert.messageText = permission ? @"Allow Radian to Control Safari" : @"Allow JavaScript in Safari";
+    alert.messageText = permission ? @"Allow Passkeys to Use Safari" : @"Allow JavaScript in Safari";
     alert.informativeText = permission
-        ? @"Passkeys go through Safari. In Privacy & Security > Automation, turn on Safari under Radian."
+        ? @"Passkeys go through Safari. In Privacy & Security > Automation, turn on Safari under safari-passkey."
         : @"Passkeys go through Safari. In Safari’s settings, turn on Advanced > Show features for web developers, then Developer > Allow JavaScript from Apple Events.";
     [alert addButtonWithTitle:permission ? @"Open System Settings" : @"Open Safari"];
     [alert addButtonWithTitle:@"Cancel"];

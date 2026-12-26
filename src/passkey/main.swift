@@ -139,6 +139,21 @@ func embedded(_ section: String) -> String {
     return String(decoding: UnsafeBufferPointer(start: start, count: Int(size)), as: UTF8.self)
 }
 
+/// macOS holds Radian responsible for what it starts, and refuses to let it control Safari without asking,
+/// because Radian isn't signed for that. So this starts itself over, responsible for itself. Chromium does the
+/// same for the programs that extensions talk to.
+func standAlone() {
+    guard CommandLine.arguments.count == 1, let path = Bundle.main.executablePath,
+          let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "responsibility_spawnattrs_setdisclaim") else { return }
+    let disclaim = unsafeBitCast(symbol, to: (@convention(c) (UnsafeMutablePointer<posix_spawnattr_t?>, Int32) -> Int32).self)
+    var attributes: posix_spawnattr_t?
+    posix_spawnattr_init(&attributes)
+    posix_spawnattr_setflags(&attributes, Int16(POSIX_SPAWN_SETEXEC))  // in place of this process, not next to it
+    guard disclaim(&attributes, 1) == 0 else { return }
+    var arguments = [strdup(path), strdup("--alone"), nil]
+    posix_spawn(nil, path, nil, &attributes, &arguments, environ)
+}
+
 /// Radian may have quit by now.
 func reply(_ answer: String) { try? FileHandle.standardOutput.write(contentsOf: Data(answer.utf8)) }
 
@@ -146,6 +161,7 @@ func reply(_ answer: [String: Any]) {
     if let data = try? JSONSerialization.data(withJSONObject: answer) { reply(String(decoding: data, as: UTF8.self)) }
 }
 
+standAlone()
 signal(SIGPIPE, SIG_IGN)
 signal(SIGTERM) { _ in cancelled = true }  // macOS can stop this along with Radian, and Safari has to be put back first
 guard let line = readLine(), let request = try? JSONDecoder().decode(Request.self, from: Data(line.utf8)), request.center.count == 2,
@@ -160,6 +176,8 @@ do {
     reply(try ask(request, line))
 } catch Problem.missing(let what) {
     reply(["missing": what])
+    // Without permission there's no closing just the window.
+    if what == "automation", !wasOpen { safari?.terminate() }
 } catch Problem.closed {
     reply(["error": ["name": "NotAllowedError", "message": "The Safari window was closed."]])
 } catch Problem.failed(let message) {

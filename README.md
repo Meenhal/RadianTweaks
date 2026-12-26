@@ -21,7 +21,7 @@ Apple only lets browsers it has approved use passkeys, and Radian isn't one yet.
 It needs two things turned on, and tells you if one is missing:
 
 - **Allow JavaScript from Apple Events**, in Safari's settings under **Developer**. That tab shows up after you turn on **Advanced > Show features for web developers**. Any app you allow to control Safari can then run scripts on its pages.
-- Radian's permission to control Safari, which macOS asks for the first time.
+- Permission to control Safari, which macOS asks for the first time. It calls RadianTweaks `safari-passkey`. If you said no, turn it on in **System Settings > Privacy & Security > Automation**.
 
 Suggesting passkeys while you type in a field, and passkeys in a frame inside another site, don't work. If you have an extension that does the same thing, turn it off.
 
