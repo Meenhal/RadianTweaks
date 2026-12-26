@@ -1,7 +1,10 @@
 #import "StdPatch/StdPatch.h"
+#import <dlfcn.h>
 #import <mach-o/dyld.h>
+#import <mach-o/getsect.h>
 #import <malloc/malloc.h>
 #import <objc/runtime.h>
+#import <sys/mman.h>
 
 void RTLog(NSString *format, ...) {
     va_list arguments;
@@ -45,6 +48,23 @@ IMP RTHook(const char *className, SEL selector, IMP replacement) {
     IMP original = method_getImplementation(method);
     if (class_addMethod(class, selector, replacement, method_getTypeEncoding(method))) return original;
     return method_setImplementation(method, replacement);
+}
+
+// Radian calls these through pointers in its own data, and only that pointer is changed.
+BOOL RTReplaceFunction(const char *name, void *replacement, void *original) {
+    unsigned long size = 0;
+    void *function = dlsym(RTLD_DEFAULT, name);
+    void **slots = (void **)getsectiondata((const void *)_dyld_get_image_header(0), "__DATA_CONST", "__got", &size);
+    for (unsigned long i = 0; function && slots && i < size / sizeof(void *); i++) {
+        if (slots[i] != function) continue;
+        void *page = (void *)((uintptr_t)&slots[i] & ~(vm_page_size - 1));
+        if (mprotect(page, vm_page_size, PROT_READ | PROT_WRITE)) return NO;
+        *(void **)original = function;
+        slots[i] = replacement;
+        mprotect(page, vm_page_size, PROT_READ);
+        return YES;
+    }
+    return NO;
 }
 
 static void *Property(id object, const char *name) {

@@ -1,12 +1,10 @@
 // Only for scripts/inspect. Opens Settings, presses controls by name, then writes the view tree to a file.
 //   RT_DUMP   output file
 //   RT_LIGHT  set for light mode
-//   RT_MODIFIED  shows the warning that Radian is modified, which the test copy never does by itself
 //   RT_STEPS  names to press in order, separated by "|". key:up and key:down press an arrow key.
 //             click:<x>,<y> clicks in the browser window. open:<url> opens a page. window:close closes Settings, which then opens again. appearance switches light and dark.
 #import "DevTools/DevTools.h"
 #import "SafeMode/SafeMode.h"
-#import "StdPatch/Environment.h"
 
 static NSString *TextIn(NSView *view) {
     for (NSView *sub in view.subviews)
@@ -84,7 +82,6 @@ static void Finish(NSString *path) {
 __attribute__((constructor)) static void Inspect(void) {
     const char *file = getenv("RT_DUMP"), *steps = getenv("RT_STEPS");
     if (!file) return;
-    if (getenv("RT_MODIFIED")) RTChangeEnvironment(RTRadianShowsModified, ^(void *modified) { *(bool *)modified = true; });
     NSString *path = @(file);
     problems = [NSMutableString string];
     NSMutableArray *names = [NSMutableArray array];

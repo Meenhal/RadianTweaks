@@ -2,7 +2,7 @@
 TARGET := arm64-apple-macos27.0
 CFLAGS := -target $(TARGET) -fobjc-arc -O2 -Wall -Wextra -Wno-unused-parameter -Isrc/dylib -Ibuild
 SWIFTFLAGS := -target $(TARGET) -swift-version 5 -O -wmo -parse-as-library -module-name RadianTweaks
-FRAMEWORKS := -framework AppKit -framework QuartzCore
+FRAMEWORKS := -framework AppKit -framework QuartzCore -framework Security
 # Where releases come from: the GitHub repo this was cloned from.
 REPO := $(shell git remote get-url origin 2>/dev/null | sed -nE 's,.*github\.com[:/]([^/]+/[^/]+)$$,\1,p' | sed 's/\.git$$//')
 HEADERS := $(shell find src -name '*.h')
@@ -62,9 +62,10 @@ check-install check-releases check-check-radian check-update-radian: check-%: bu
 build/safe-mode: tests/safe-mode.m src/dylib/SafeMode/SafeMode.m $(HEADERS)
 	clang $(CFLAGS) -framework AppKit -o $@ $(filter %.m,$^)
 
-# Every tweak in every pair, in a separate copy of Radian.
+# Every tweak in every pair, in a separate copy of Radian, and an update with Radian's own installer.
 test: all build/Inspect.dylib
 	./test.sh
+	tests/update.sh
 
 # The add-on with src/dylib/DevTools/Inspect.m, for scripts/inspect.
 build/Inspect.dylib: $(OBJS) build/obj/DevTools/Inspect.o $(PAGE)

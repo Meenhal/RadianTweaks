@@ -9,6 +9,14 @@ NSString *RTInstalledVersion(void);
 /// The release that's downloaded and waiting, or nil.
 NSString *RTWaitingVersion(void);
 
+/// Lets Radian update itself with tweaks in it. Call it before Radian finishes opening.
+void RTLetRadianUpdate(void);
+/// NO if this Radian can't. Then the original has to be opened to update it.
+BOOL RTRadianUpdatesItself(void);
+/// Whether Radian has an update to install when it quits, and whether it's meant to open again after.
+BOOL RTRadianIsUpdating(void);
+BOOL RTShouldRelaunchRadian(void);
+
 /// A newer Radian, or nil. It's known from Radian's last answer about updates, or because RadianTweaks
 /// has been tested with it.
 NSString *RTNewerRadian(void);

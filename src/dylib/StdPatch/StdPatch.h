@@ -68,6 +68,10 @@ Class RTClass(const char *name);
 /// Replaces a method on this class only. Returns the original, or NULL if Radian no longer has it.
 IMP RTHook(const char *className, SEL selector, IMP replacement);
 
+/// Replaces a function Radian uses from one of macOS's libraries, for Radian only. `original` is set first.
+/// NO if Radian doesn't use it.
+BOOL RTReplaceFunction(const char *name, void *replacement, void *original);
+
 /// Reads a Swift property. Nil or NO if it's gone, or doesn't hold an object.
 id RTObject(id object, const char *property);
 BOOL RTBool(id object, const char *property);

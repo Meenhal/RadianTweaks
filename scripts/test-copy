@@ -14,10 +14,13 @@ if [[ $(build $RADIANPATCH_APP) != $(build $radian) || ! -e $RADIANPATCH_HOME/Ra
   rm -rf $RADIANPATCH_APP $RADIANPATCH_HOME
   mkdir -p $RADIANPATCH_HOME/bin
   cp -cR $radian $RADIANPATCH_APP
-  # macOS refuses a changed copy that has never been opened, so open it once first.
-  $RADIANPATCH_APP/$bin --isolated-profile >/dev/null 2>&1 & pid=$!
-  for _ in {1..40}; do sleep 0.25; pgrep -qP $pid && break; done
-  close_copy $pid
+  # The original, in case yours has tweaks in it. macOS has to check that before it's changed, or it won't open.
+  original=~/Library/Application\ Support/RadianTweaks/pristine/$(defaults read $radian/Contents/Info CFBundleShortVersionString)-$(build $radian)
+  if [[ -L $RADIANPATCH_APP/Contents/Frameworks/RadianTweaks.dylib ]]; then
+    sparkle=$RADIANPATCH_APP/Contents/Frameworks/Sparkle.framework/Versions/B
+    rm -rf $sparkle $RADIANPATCH_APP/Contents/Frameworks/RadianTweaks.dylib; cp -cR $original $sparkle
+  fi
+  gktool scan $RADIANPATCH_APP >/dev/null
 fi
 for file in RadianTweaks.dylib patches.json; do cp build/$file $RADIANPATCH_HOME/.new; mv -f $RADIANPATCH_HOME/.new $RADIANPATCH_HOME/$file; done
 for file in build/radianpatch build/safari-passkey cli/target/release/radiantweaks; do [[ -e $file ]] && { cp $file $RADIANPATCH_HOME/.new; mv -f $RADIANPATCH_HOME/.new $RADIANPATCH_HOME/bin/${file:t}; }; done

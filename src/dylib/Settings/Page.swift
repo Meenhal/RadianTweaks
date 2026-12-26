@@ -174,6 +174,10 @@ private struct ButtonValue { var title: String; var destructive = false; var act
                           control: RTPatchUnavailable(patch) ? .value("Needs an update") : .toggle(isOn: RTSavedOn(patch)) { RTSavePatch(patch, $0) })
             if cards.last?.header == section { cards[cards.count - 1].rows.append(row) } else { cards.append(Card(id: section, header: section, rows: [row])) }
         }
+        guard !RTRadianUpdatesItself() else {
+            cards.append(Card(id: "updates", header: "Updates", rows: updates))
+            return cards
+        }
         let radian = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
         cards.append(Card(id: "updates", header: "Updates", rows: updates + [
             Row(id: "radian", title: "Radian \(radian)", control: RTNewerRadian() == nil && RTRadianChecked() != nil ? .value("Up to date")

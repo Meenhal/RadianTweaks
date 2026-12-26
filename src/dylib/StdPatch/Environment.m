@@ -3,11 +3,9 @@
 #import <mach-o/dyld.h>
 #import <mach-o/getsect.h>
 #import <objc/runtime.h>
-#import <sys/mman.h>
 
-// The setter of EnvironmentValues[key], which SwiftUI exports. Radian calls it through a pointer in its
-// own data, and only that pointer is changed. Its arguments are the new value, the key's type twice, how
-// the type is a key, and the EnvironmentValues.
+// The setter of EnvironmentValues[key], which SwiftUI exports. Its arguments are the new value, the key's
+// type twice, how the type is a key, and the EnvironmentValues.
 static const char kSetter[] = "$s7SwiftUI17EnvironmentValuesVy5ValueQzxmcAA0C3KeyRzluis";
 #define SWIFT __attribute__((swiftcall))
 typedef SWIFT void (*Setter)(void *value, const void *key, const void *type, const void *conformance, __attribute__((swift_context)) void *values);
@@ -43,28 +41,11 @@ static const void *Key(const char *name) {
     return NULL;
 }
 
-static BOOL Install(void) {
-    if (sOriginal) return YES;
-    unsigned long size = 0;
-    Setter setter = (Setter)dlsym(RTLD_DEFAULT, kSetter);
-    Setter *slots = (Setter *)getsectiondata((const void *)_dyld_get_image_header(0), "__DATA_CONST", "__got", &size);
-    for (unsigned long i = 0; setter && slots && i < size / sizeof(Setter); i++) {
-        if (slots[i] != setter) continue;
-        void *page = (void *)((uintptr_t)&slots[i] & ~(vm_page_size - 1));
-        if (mprotect(page, vm_page_size, PROT_READ | PROT_WRITE)) return NO;
-        sOriginal = setter;
-        slots[i] = Set;
-        mprotect(page, vm_page_size, PROT_READ);
-        return YES;
-    }
-    return NO;
-}
-
 BOOL RTHasEnvironment(const char *name) { return Key(name) && dlsym(RTLD_DEFAULT, kSetter); }
 
 BOOL RTChangeEnvironment(const char *name, void (^change)(void *)) {
     const void *key = Key(name);
-    if (!key || sCount == sizeof(sHandlers) / sizeof(*sHandlers) || !Install()) {
+    if (!key || sCount == sizeof(sHandlers) / sizeof(*sHandlers) || !(sOriginal || RTReplaceFunction(kSetter, Set, &sOriginal))) {
         RTLog(@"%s is gone, so it can't be changed", name);
         return NO;
     }

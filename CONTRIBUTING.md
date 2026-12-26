@@ -16,7 +16,8 @@
 The design follows [DiaTweaks](https://github.com/JaceThings/DiaTweaks). It has no license, so don't copy its code. Two things are different because Radian is:
 
 - **Only Sparkle is patched.** Radian's iCloud and keychain access depend on its developer's signature, so its executable has to stay as it is.
-- **Radian updates itself.** It has no public downloads, and only gives updates to an unmodified copy. It does ask its developer about a second after it opens, before it has noticed the tweaks, and saves the answer in its preferences. Settings shows that answer. To install an update, `radianpatch update-radian` puts the original back, opens it and waits for a new answer. With no update it patches again right away; with one it waits for Radian to install it first. Don't work around that check, and don't make Radian ask again once it has stopped.
+- **Radian updates itself.** It has no public downloads, and only updates a copy that matches its signature. Its developer is fine with RadianTweaks getting past that, so `Updates/SelfUpdate.m` makes the check cover only Radian's executable. Radian then installs updates as usual, and `radianpatch finish-update` puts the tweaks into the new one before it opens. If a new Radian checks itself in another way, `radianpatch update-radian` still works: it puts the original back, opens it, and patches again once Radian has updated.
+- **The access check is off limits.** Whether someone has access to Radian is checked separately. Don't touch it.
 
 ## Adding a tweak
 
@@ -24,7 +25,7 @@ The design follows [DiaTweaks](https://github.com/JaceThings/DiaTweaks). It has 
 
 - To hide something, set `.hides` to its view class. To find that, run `defaults write com.radiantweaks devTools -bool YES`, reopen Radian and choose **Help > RadianTweaks: Copy View Tree**.
 - For anything else, add hooks with `RTHook` in `.install`, change open windows in `.apply`, and list the classes it needs in `.classes`. If it needs something that isn't a class, check for that in `.available`. Give it a `.verify` that looks at Radian's views, not at your own hooks.
-- To change a value Radian passes to its SwiftUI views, use `RTChangeEnvironment`. `HideModifiedWarning` does.
+- To change a value Radian passes to its SwiftUI views, use `RTChangeEnvironment`. `Updates.m` does. To replace a macOS function Radian calls, use `RTReplaceFunction`.
 - To run a script in web pages, use `RTInstallPageScript`. `Passkeys` does. Pages can send it anything, so check what arrives, and ask `findOrigin:` which site it's from.
 - Radian's class names go in `StdPatch/Radian.h`.
 
@@ -33,7 +34,7 @@ The design follows [DiaTweaks](https://github.com/JaceThings/DiaTweaks). It has 
 Nothing here touches your own Radian. Tests use a separate copy in `build/test`, and only one is open at a time.
 
 - `make check` runs without Radian. It tests the patcher on a stand-in app.
-- `make test` tries every tweak, alone and in pairs, in the copy.
+- `make test` tries every tweak, alone and in pairs, in the copy. It also has Radian's installer update a stand-in app with tweaks in it.
 - `scripts/test-copy --open` opens the copy to try things yourself.
 - `scripts/inspect page Tweaks "Hide Add Tab Button"` presses things in Settings and saves pictures of the result.
 

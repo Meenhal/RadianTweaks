@@ -5,6 +5,5 @@
 #define RTRadianSettingsController "SettingsWindowController"
 #define RTRadianSettingsSidebar "SettingsSidebarView"
 #define RTRadianSettingsSidebarRow "SettingsSidebarRow"
-// Its names for values its views read.
-#define RTRadianShowsModified "browserBuildIsModified"
+// Its name for a value its views read.
 #define RTRadianInstallUpdate "availableBrowserUpdate"

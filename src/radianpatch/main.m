@@ -143,7 +143,7 @@ static BOOL waitForUpdate(NSString *before, BOOL *updated) {
     return sHurry && !radianIsUpdating() ? YES : fail(@"Radian didn't finish updating. Run radiantweaks doctor to put the tweaks back.");
 }
 
-/// Radian only updates itself, and only when it's unchanged. So this puts the original back and opens it.
+/// For a Radian that can't update with tweaks in it. This puts the original back and opens it.
 /// Without an update the tweaks come straight back. With one, they come back once Radian has updated. The new
 /// version has been opened by then, which macOS wants before it accepts any change.
 static BOOL updateRadian(BOOL relaunch) {
@@ -167,6 +167,28 @@ static BOOL updateRadian(BOOL relaunch) {
     if (!updated) return say(@"Radian is still %@, and the tweaks are back.", before);
     if (!reopen(relaunch && !sHurry)) return NO;
     return say(@"Radian is now %@, and the tweaks are back%@.", radianVersion(), relaunch ? @"" : @" the next time it opens");
+}
+
+/// Radian has just quit to install an update by itself. The tweaks go into the new one before it opens.
+static BOOL finishUpdate(BOOL relaunch) {
+    signal(SIGTERM, hurry);
+    for (int i = 0; radianIsUpdating() && i < 10 * 60 * 4; i++) usleep(250000);
+    if (radianIsUpdating()) return fail(@"Radian didn't finish updating. Run radiantweaks doctor to put the tweaks back.");
+    // macOS checks an app before it first opens, and calls it damaged if it's not the original then. This has it
+    // check now. Without this tool, the original opens once before the tweaks go in.
+    if (run(@[ @"/usr/bin/gktool", @"scan", gApp ], NULL) != 0) {
+        if (!relaunch) return fail(@"macOS didn't check the new Radian. Open it, then run radiantweaks doctor to put the tweaks back.");
+        if (!openRadian()) return NO;
+        sleep(5);
+    }
+    if (!patch() || !reopen(relaunch)) return NO;
+    if (relaunch) sleep(testing() ? 1 : 5);
+    if (relaunch && !radianPID()) {
+        restore();
+        openRadian();
+        return fail(@"Radian %@ didn't open with the tweaks, so it's open without them.", radianVersion());
+    }
+    return say(@"Radian is now %@, with the tweaks.", radianVersion());
 }
 
 #pragma mark Status
@@ -198,6 +220,7 @@ static const char kUsage[] =
     "  install [--relaunch]               put RadianTweaks into Radian; --relaunch quits and reopens Radian\n"
     "  uninstall [--relaunch] [--purge]   put the original Radian back; --purge also deletes RadianTweaks and its settings\n"
     "  update-radian [--relaunch]         check for a new Radian, let it update itself, then put RadianTweaks back\n"
+    "  finish-update [--relaunch]         put RadianTweaks into the Radian that's being installed\n"
     "  self-update                        download the latest RadianTweaks release\n"
     "  apply [--relaunch]                 install a downloaded release\n"
     "  status                             what's installed, as JSON\n"
@@ -218,7 +241,7 @@ int main(int argc, const char *argv[]) {
         NSString *command = argc > 1 ? @(argv[1]) : @"";
         NSMutableSet<NSString *> *options = [NSMutableSet set];
         pid_t pid = 0;
-        BOOL valid = [@[ @"install", @"uninstall", @"update-radian", @"self-update", @"apply", @"status", @"check" ] containsObject:command];
+        BOOL valid = [@[ @"install", @"uninstall", @"update-radian", @"finish-update", @"self-update", @"apply", @"status", @"check" ] containsObject:command];
         for (int i = 2; i < argc; i++) {
             if (!strcmp(argv[i], "--wait") && i + 1 < argc) pid = atoi(argv[++i]);
             else if (!strcmp(argv[i], "--relaunch") || !strcmp(argv[i], "--purge")) [options addObject:@(argv[i])];
@@ -237,10 +260,11 @@ int main(int argc, const char *argv[]) {
         if ([command isEqual:@"install"]) ok = install(relaunch);
         if ([command isEqual:@"uninstall"]) ok = uninstall(relaunch, [options containsObject:@"--purge"]);
         if ([command isEqual:@"update-radian"]) ok = updateRadian(relaunch);
+        if ([command isEqual:@"finish-update"]) ok = finishUpdate(relaunch);
         if ([command isEqual:@"self-update"]) ok = stageRelease();
         if ([command isEqual:@"apply"]) ok = applyRelease() && reopen(relaunch);
         // Radian must come back even when something went wrong after it quit.
-        if (!ok && wasOpen && !radianPID()) openRadian();
+        if (!ok && wasOpen && (relaunch || !pid) && !radianPID()) openRadian();
         return !ok;
     }
 }

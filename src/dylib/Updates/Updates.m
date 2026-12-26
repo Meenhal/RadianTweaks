@@ -38,8 +38,8 @@ static BOOL Run(NSArray<NSString *> *arguments, void (^ended)(NSData *output)) {
 
 static NSString *RadianVersion(void) { return [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"]; }
 
-/// Radian has a button for updates in its toolbar, and shows it when there's something for it to do. Without
-/// tweaks that's installing the update. With them it's opening the original, which can.
+/// Radian has a button for updates in its toolbar, and shows it when there's something for it to do. If it can't
+/// install the update with tweaks in it, that's opening the original, which can.
 static void ShowUpdateButton(void) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
@@ -59,7 +59,7 @@ static void Check(NSString *command) {
         sRadianChecked = [checked isKindOfClass:NSNumber.class] ? [NSDate dateWithTimeIntervalSince1970:checked.doubleValue] : nil;
         sNewerRadian = [update isKindOfClass:NSString.class] ? update : nil;
         if (!sNewerRadian && [tested isKindOfClass:NSString.class] && [tested compare:RadianVersion() options:NSNumericSearch] == NSOrderedDescending) sNewerRadian = tested;
-        if (sNewerRadian != before && ![sNewerRadian isEqual:before]) ShowUpdateButton();
+        if (sNewerRadian != before && ![sNewerRadian isEqual:before] && !RTRadianUpdatesItself()) ShowUpdateButton();
         RTPostStateChanged();
     });
 }
@@ -85,12 +85,16 @@ void RTRelaunchToUpdate(void) { HandOff(@[ @"apply" ]); }
 void RTUpdateRadian(void) { HandOff(@[ @"update-radian" ]); }
 
 void RTInstallUpdates(void) {
+    RTLetRadianUpdate();
     Check(@"status");
     // Radian asks for its own updates about a second after it opens.
     [NSTimer scheduledTimerWithTimeInterval:8 repeats:NO block:^(NSTimer *timer) { Check(@"check"); }];
     Download();
     [NSTimer scheduledTimerWithTimeInterval:24 * 60 * 60 repeats:YES block:^(NSTimer *timer) { Check(@"check"); Download(); }];
     [NSNotificationCenter.defaultCenter addObserverForName:NSApplicationWillTerminateNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
-        if (!sHandedOff && RTAutoUpdate() && RTWaitingVersion()) Run(@[ @"apply", @"--wait", @(getpid()).stringValue ], nil);
+        if (sHandedOff) return;
+        NSArray *wait = @[ @"--wait", @(getpid()).stringValue ];
+        if (RTRadianIsUpdating()) Run([[@[ @"finish-update" ] arrayByAddingObjectsFromArray:wait] arrayByAddingObjectsFromArray:RTShouldRelaunchRadian() ? @[ @"--relaunch" ] : @[]], nil);
+        else if (RTAutoUpdate() && RTWaitingVersion()) Run([@[ @"apply" ] arrayByAddingObjectsFromArray:wait], nil);
     }];
 }
