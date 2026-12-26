@@ -7,6 +7,7 @@
 //             browser:close closes the browser window in front. window:close closes Settings, which then opens again. appearance switches light and dark.
 #import "DevTools/DevTools.h"
 #import "SafeMode/SafeMode.h"
+#import "StdPatch/CEF.h"
 
 static NSMutableString *problems;  // Radian swallows output, so these go in the file
 
@@ -26,6 +27,13 @@ static BOOL Press(NSView *view, NSString *name) {
 static NSWindow *BrowserWindow(void) {
     for (NSWindow *window in NSApp.windows)
         if (window.visible && [NSStringFromClass(window.class) containsString:@"SwitchTrackingWindow"]) return window;
+    return nil;
+}
+
+/// Another one, if there are two.
+static NSWindow *OtherWindow(void) {
+    for (NSWindow *window in NSApp.windows.reverseObjectEnumerator)
+        if (window.visible && window != BrowserWindow() && [NSStringFromClass(window.class) containsString:@"SwitchTrackingWindow"]) return window;
     return nil;
 }
 
@@ -113,10 +121,47 @@ static NSPoint PlaceNamed(NSString *place) {
     return NSZeroPoint;
 }
 
+static void Mouse(NSWindow *window, NSPoint point, NSEventType type) {
+    [NSApp postEvent:[NSEvent mouseEventWithType:type location:point modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime
+        windowNumber:window.windowNumber context:nil eventNumber:0 clickCount:1 pressure:1] atStart:NO];
+}
+
 static void ClickAt(NSWindow *window, NSPoint point) {
-    for (NSNumber *type in @[ @(NSEventTypeLeftMouseDown), @(NSEventTypeLeftMouseUp) ])
-        [NSApp postEvent:[NSEvent mouseEventWithType:type.unsignedIntegerValue location:point modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime
-            windowNumber:window.windowNumber context:nil eventNumber:0 clickCount:1 pressure:1] atStart:NO];
+    Mouse(window, point, NSEventTypeLeftMouseDown);
+    Mouse(window, point, NSEventTypeLeftMouseUp);
+}
+
+static void Areas(NSView *view, NSPoint point, NSMutableArray<NSTrackingArea *> *areas) {
+    if (view.hidden) return;
+    NSPoint here = [view convertPoint:point fromView:nil];
+    for (NSTrackingArea *area in view.trackingAreas)
+        if (NSPointInRect(here, area.options & NSTrackingInVisibleRect ? view.visibleRect : NSIntersectionRect(area.rect, view.visibleRect))) [areas addObject:area];
+    for (NSView *sub in view.subviews) Areas(sub, point, areas);
+}
+
+/// Moves the pointer to a place in the browser window, for everything there that follows it, like macOS does. The real one stays where it is.
+static void PointAt(NSString *place) {
+    static NSArray<NSTrackingArea *> *last;
+    NSWindow *window = BrowserWindow();
+    NSPoint point = PlaceNamed(place);
+    NSMutableArray<NSTrackingArea *> *areas = [NSMutableArray array];
+    Areas(window.contentView, point, areas);
+    void (^cross)(NSTrackingArea *, NSEventType) = ^(NSTrackingArea *area, NSEventType type) {
+        if (!(area.options & NSTrackingMouseEnteredAndExited)) return;
+        NSEvent *event = [NSEvent enterExitEventWithType:type location:point modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime windowNumber:window.windowNumber context:nil eventNumber:0 trackingNumber:(NSInteger)area userData:NULL];
+        if (type == NSEventTypeMouseEntered) [area.owner mouseEntered:event]; else [area.owner mouseExited:event];
+    };
+    for (NSTrackingArea *area in last) if (![areas containsObject:area]) cross(area, NSEventTypeMouseExited);
+    for (NSTrackingArea *area in areas) if (![last containsObject:area]) cross(area, NSEventTypeMouseEntered);
+    last = areas;
+    NSEvent *moved = [NSEvent mouseEventWithType:NSEventTypeMouseMoved location:point modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime windowNumber:window.windowNumber context:nil eventNumber:0 clickCount:0 pressure:0];
+    for (NSTrackingArea *area in areas) if (area.options & NSTrackingMouseMoved) [area.owner mouseMoved:moved];
+}
+
+/// Runs a script in every tab, as if someone had clicked there.
+static void RunScript(NSString *script) {
+    NSData *json = [NSJSONSerialization dataWithJSONObject:@{ @"id" : @(1 << 29), @"method" : @"Runtime.evaluate", @"params" : @{ @"expression" : script, @"userGesture" : @YES } } options:0 error:nil];
+    [RTBrowsers() enumerateIndexesUsingBlock:^(NSUInteger number, BOOL *stop) { RTBrowserSend((int)number, json); }];
 }
 
 static void Click(NSString *place) { ClickAt(BrowserWindow(), PlaceNamed(place)); }
@@ -174,7 +219,7 @@ __attribute__((constructor)) static void Inspect(void) {
     NSMutableArray *names = [NSMutableArray array];
     if (steps && *steps) [names addObjectsFromArray:[@(steps) componentsSeparatedByString:@"|"]];
     __block int tick = 0, wait = -1;
-    [NSTimer scheduledTimerWithTimeInterval:0.25 repeats:YES block:^(NSTimer *timer) {
+    NSTimer *stepping = [NSTimer scheduledTimerWithTimeInterval:0.25 repeats:YES block:^(NSTimer *timer) {
         NSWindow *window = Settings();
         if (!window) {
             if (tick++ % 4 == 0)
@@ -192,11 +237,26 @@ __attribute__((constructor)) static void Inspect(void) {
         if (wait-- > 0 || [NSFileManager.defaultManager fileExistsAtPath:shot]) return;
         if (!names.count) return [timer invalidate], Finish(path);
         if ([names.firstObject hasPrefix:@"shot:"])
-            [[NSString stringWithFormat:@"%ld %@\n", window.windowNumber, [names.firstObject substringFromIndex:5]] writeToFile:shot atomically:YES encoding:NSUTF8StringEncoding error:nil];
+            // One that starts with "browser" is of that window.
+            [[NSString stringWithFormat:@"%ld %@\n", ([names.firstObject hasPrefix:@"shot:browser"] ? BrowserWindow() : [names.firstObject hasPrefix:@"shot:other"] ? OtherWindow() : window).windowNumber, [names.firstObject substringFromIndex:5]] writeToFile:shot atomically:YES encoding:NSUTF8StringEncoding error:nil];
         else if ([names.firstObject isEqual:@"window:close"]) [window close];
         else if ([names.firstObject isEqual:@"browser:close"]) [BrowserWindow() close];
         else if ([names.firstObject hasPrefix:@"click:"]) Click([names.firstObject substringFromIndex:6]);
-        else if ([names.firstObject hasPrefix:@"tap:"]) {
+        else if ([names.firstObject hasPrefix:@"press:"]) Mouse(BrowserWindow(), PlaceNamed([names.firstObject substringFromIndex:6]), NSEventTypeLeftMouseDown);
+        else if ([names.firstObject hasPrefix:@"release:"]) Mouse(BrowserWindow(), PlaceNamed([names.firstObject substringFromIndex:8]), NSEventTypeLeftMouseUp);
+        else if ([names.firstObject hasPrefix:@"list:"]) {
+            for (NSView *list in RTViews(RTRadianTabListContent)) {
+                NSClipView *clip = (NSClipView *)list.superview;
+                [clip scrollToPoint:NSMakePoint(0, MIN([[names.firstObject substringFromIndex:5] doubleValue], NSHeight(list.frame) - NSHeight(clip.bounds)))];
+                [(NSScrollView *)clip.superview reflectScrolledClipView:clip];
+            }
+        } else if ([names.firstObject hasPrefix:@"point:"]) PointAt([names.firstObject substringFromIndex:6]);
+        else if ([names.firstObject hasPrefix:@"js:"]) RunScript([names.firstObject substringFromIndex:3]);
+        else if ([names.firstObject hasPrefix:@"wait:"]) {
+            wait = [[names.firstObject substringFromIndex:5] doubleValue] * 4;
+            [names removeObjectAtIndex:0];
+            return;
+        } else if ([names.firstObject hasPrefix:@"tap:"]) {
             NSPoint point = NSPointFromString([NSString stringWithFormat:@"{%@}", [names.firstObject substringFromIndex:4]]);
             ClickAt(window, NSMakePoint(point.x, NSHeight(window.frame) - point.y));
         } else if ([names.firstObject hasPrefix:@"type:"]) Type(window, [names.firstObject substringFromIndex:5]);
@@ -208,10 +268,10 @@ __attribute__((constructor)) static void Inspect(void) {
             for (NSView *tab in Tabs()) [problems appendFormat:@" %@", TabName(tab)];
             [problems appendString:@"\n"];
         } else if ([names.firstObject hasPrefix:@"menu:"]) {
-            // Radian's menu items only work while it's in front.
+            // They're about the window that has the keyboard in Radian, even while another app is in front.
             static int tries;
-            [NSApp activateIgnoringOtherApps:YES];
-            [BrowserWindow() makeKeyAndOrderFront:nil];
+            [BrowserWindow() makeMainWindow];
+            [BrowserWindow() makeKeyWindow];
             if (!Choose([names.firstObject substringFromIndex:5], NSApp.mainMenu) && tries++ < 20) return;
             if (tries > 20) [problems appendFormat:@"RT: can't choose %@\n", names.firstObject];
             tries = 0;
@@ -238,4 +298,6 @@ __attribute__((constructor)) static void Inspect(void) {
         wait = [names.firstObject hasPrefix:@"open:"] ? 7 : [names.firstObject hasPrefix:@"film:"] || [names.firstObject hasPrefix:@"drag:"] ? 5 : 2;
         [names removeObjectAtIndex:0];
     }];
+    // Also while a button is held down.
+    [NSRunLoop.mainRunLoop addTimer:stepping forMode:NSRunLoopCommonModes];
 }

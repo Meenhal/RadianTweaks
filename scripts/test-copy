@@ -1,7 +1,7 @@
 #!/bin/zsh
 # Makes build/test/Radian.app, a patched copy of Radian to test in, so your own stays as it is.
 # It keeps its developer's signature, so it has the same access as yours. It opens with a browsing
-# profile of its own, but shares Radian's preferences.
+# profile of its own. It reads Radian's preferences, and only changes them with --open.
 #   scripts/test-copy          makes the copy again if Radian is newer, and puts the latest build in it
 #   scripts/test-copy --open   does that, then opens it until you quit it
 set -euo pipefail

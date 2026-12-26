@@ -2,8 +2,13 @@
 # scripts/inspect <name> [light] [step ...]
 # Opens Settings in the test copy, presses each step by name, then saves build/test/<name>.png
 # (Settings), <name>-browser.png and <name>.txt (every view).
-#   shot:<file>     saves build/test/<file>.png at that point
+#   shot:<file>     saves build/test/<file>.png at that point; shot:browser<file> of the browser window,
+#                   shot:other<file> of the other one
+#   point:<x>,<y>   puts the pointer there in the browser window, for its views
+#   list:<points>   scrolls the tabs
+#   js:<script>     runs a script in every tab; wait:<seconds>
 #   click:<x>,<y>   clicks in the browser window; tap:<x>,<y> in Settings
+#   press:<x>,<y>   only holds the button down there, until release:<x>,<y>
 #   type:<text>     types into Settings; type:cmd-f is a shortcut
 #   open:<urls>     opens pages
 #   film:<row>      switches to a row and records the animation
