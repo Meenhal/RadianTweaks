@@ -1,4 +1,6 @@
 #import "Updates/Updates.h"
+#import "RadianTweaks-Swift.h"
+#import "StdPatch/Environment.h"
 
 static NSString *const kAutoUpdate = @"autoUpdate";
 static BOOL sHandedOff;
@@ -36,16 +38,28 @@ static BOOL Run(NSArray<NSString *> *arguments, void (^ended)(NSData *output)) {
 
 static NSString *RadianVersion(void) { return [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"]; }
 
+/// Radian has a button for updates in its toolbar, and shows it when there's something for it to do. Without
+/// tweaks that's installing the update. With them it's opening the original, which can.
+static void ShowUpdateButton(void) {
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        RTChangeEnvironment(RTRadianInstallUpdate, ^(void *action) { if (sNewerRadian) [RTAction put:^{ RTUpdateRadian(); } at:action]; });
+    });
+    RTRefreshEnvironment();
+}
+
 /// "check" also looks for a new RadianTweaks online. "status" only reads what's on this Mac.
 static void Check(NSString *command) {
     Run(@[ command ], ^(NSData *output) {
         NSDictionary *found = [NSJSONSerialization JSONObjectWithData:output options:0 error:nil];
         if (![found isKindOfClass:NSDictionary.class]) return;
+        NSString *before = sNewerRadian;
         NSNumber *checked = found[@"radianChecked"];
         NSString *update = found[@"radianUpdate"], *tested = found[@"testedWith"];
         sRadianChecked = [checked isKindOfClass:NSNumber.class] ? [NSDate dateWithTimeIntervalSince1970:checked.doubleValue] : nil;
         sNewerRadian = [update isKindOfClass:NSString.class] ? update : nil;
         if (!sNewerRadian && [tested isKindOfClass:NSString.class] && [tested compare:RadianVersion() options:NSNumericSearch] == NSOrderedDescending) sNewerRadian = tested;
+        if (sNewerRadian != before && ![sNewerRadian isEqual:before]) ShowUpdateButton();
         RTPostStateChanged();
     });
 }

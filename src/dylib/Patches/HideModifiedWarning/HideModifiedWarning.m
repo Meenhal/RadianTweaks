@@ -8,7 +8,7 @@ static BOOL Available(void) { return RTHasEnvironment(RTRadianShowsModified); }
 
 static void Install(RTPatch *patch) {
     sPatch = patch;
-    RTChangeEnvironment(RTRadianShowsModified, ^BOOL(BOOL modified) { return modified && !sPatch->on; });
+    RTChangeEnvironment(RTRadianShowsModified, ^(void *modified) { if (sPatch->on) *(bool *)modified = false; });
 }
 
 static void Apply(RTPatch *patch) { RTRefreshEnvironment(); }

@@ -19,7 +19,7 @@ static Setter sOriginal;
 
 static SWIFT void Set(void *value, const void *key, const void *type, const void *conformance, __attribute__((swift_context)) void *values) {
     for (int i = 0; i < sCount; i++)
-        if (sHandlers[i].key == type) *(bool *)value = ((__bridge BOOL (^)(BOOL))sHandlers[i].change)(*(bool *)value);
+        if (sHandlers[i].key == type) ((__bridge void (^)(void *))sHandlers[i].change)(value);
     sOriginal(value, key, type, conformance, values);
 }
 
@@ -62,7 +62,7 @@ static BOOL Install(void) {
 
 BOOL RTHasEnvironment(const char *name) { return Key(name) && dlsym(RTLD_DEFAULT, kSetter); }
 
-BOOL RTChangeEnvironment(const char *name, BOOL (^change)(BOOL)) {
+BOOL RTChangeEnvironment(const char *name, void (^change)(void *)) {
     const void *key = Key(name);
     if (!key || sCount == sizeof(sHandlers) / sizeof(*sHandlers) || !Install()) {
         RTLog(@"%s is gone, so it can't be changed", name);
