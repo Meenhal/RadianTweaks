@@ -16,7 +16,6 @@ RT_PATCH($name) {
     .key = @"$key",
     .order = $((${last:-0} + 10)),
     .title = @"TODO",
-    .detail = @"TODO",
     .section = @"Sidebar",
     .color = RTColorBlue,
     .glyph = @"TODO",

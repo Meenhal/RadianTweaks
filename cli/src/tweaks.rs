@@ -46,7 +46,8 @@ pub fn list() -> Result<()> {
             if !section.is_empty() { println!() }
             println!("{}", tweak.section);
         }
-        println!("  {} {:<28} {}", if tweak.is_on() { "●" } else { "○" }, tweak.title, tweak.detail);
+        let line = format!("  {} {:<32} {}", if tweak.is_on() { "●" } else { "○" }, tweak.title, tweak.detail);
+        println!("{}", line.trim_end());
         section = tweak.section;
     }
     Ok(())

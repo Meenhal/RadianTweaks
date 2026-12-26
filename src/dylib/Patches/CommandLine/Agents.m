@@ -193,7 +193,6 @@ RT_PATCH(AgentFolder) {
     .key = @"agentFolder",
     .order = 41,
     .title = @"Keep Agents in Their Own Folder",
-    .detail = @"Tabs agents open go in an Agents folder, and those are the only ones they can see or use. They’re still signed in to the same sites.",
     .section = @"Agents",
     .partOf = @"commandLine",
     .classes = RTClasses("CEFSession"),

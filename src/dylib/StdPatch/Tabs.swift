@@ -166,6 +166,11 @@ private func elements(_ array: Any?) -> [Any] { array.map { Mirror(reflecting: $
         return window.contentView.flatMap(find)
     }
 
+    /// The identifier of the tab that was chosen last in a window. Quicker than looking up everything.
+    static func selected(in window: NSWindow) -> String? {
+        text(raw(child(child(window.windowController, "model"), "_selection")) as? UUID).map { "tab-" + $0 }
+    }
+
     /// The one in front first.
     @objc static func all() -> [BrowserWindow] {
         NSApp.orderedWindows.compactMap(BrowserWindow.init) + NSApp.windows.filter { !NSApp.orderedWindows.contains($0) }.compactMap(BrowserWindow.init)

@@ -7,8 +7,9 @@ FRAMEWORKS := -framework AppKit -framework QuartzCore -framework Security
 REPO := $(shell git remote get-url origin 2>/dev/null | sed -nE 's,.*github\.com[:/]([^/]+/[^/]+)$$,\1,p' | sed 's/\.git$$//')
 HEADERS := $(shell find src -name '*.h')
 SWIFT := $(shell find src/dylib -name '*.swift')
-# Inspect.m drives Radian for scripts/inspect, and Background.m keeps it out of the way. Only the test copy gets them.
-DYLIB := $(shell find src/dylib -name '*.m' ! -name Inspect.m ! -name Background.m)
+# Inspect.m drives Radian for scripts/inspect, Background.m keeps it out of the way, and Preferences.m keeps your
+# preferences as they are. Only the test copy gets them.
+DYLIB := $(shell find src/dylib -name '*.m' ! -name Inspect.m ! -name Background.m ! -name Preferences.m)
 OBJS := $(DYLIB:src/dylib/%.m=build/obj/%.o) build/swift.o
 # Scripts for web pages go into the binaries as they are.
 PAGE := src/dylib/Patches/Passkeys/page.js
@@ -77,8 +78,8 @@ test: all build/Inspect.dylib
 	tests/passkeys.sh
 	tests/update.sh
 
-# The add-on with Inspect.m and Background.m, for tests.
-build/Inspect.dylib: $(OBJS) build/obj/DevTools/Inspect.o build/obj/DevTools/Background.o $(PAGE)
+# The add-on with those three, for tests.
+build/Inspect.dylib: $(OBJS) build/obj/DevTools/Inspect.o build/obj/DevTools/Background.o build/obj/DevTools/Preferences.o $(PAGE)
 	$(LINK) -o $@ $(filter %.o,$^)
 
 # make patch NAME=HideFooButton
