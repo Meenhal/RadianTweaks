@@ -1,6 +1,6 @@
 #import "StdPatch/StdPatch.h"
 
-/// Checks for a new RadianTweaks when Radian opens, downloads it, and installs it when Radian quits.
+/// Checks for a new RadianTweaks when Radian opens and once a day, downloads it, and installs it when Radian quits.
 /// Builds from source are left alone.
 void RTInstallUpdates(void);
 
@@ -9,14 +9,16 @@ NSString *RTInstalledVersion(void);
 /// The release that's downloaded and waiting, or nil.
 NSString *RTWaitingVersion(void);
 
-/// A Radian that RadianTweaks has been tested with and is newer than this one, or nil. A changed
-/// Radian isn't told about its own updates, so this is the only reminder.
+/// A newer Radian, or nil. It's known from Radian's last answer about updates, or because RadianTweaks
+/// has been tested with it.
 NSString *RTNewerRadian(void);
+/// When this Radian was last found to be the newest, or nil.
+NSDate *RTRadianChecked(void);
 
 BOOL RTAutoUpdate(void);
 void RTSetAutoUpdate(BOOL on);
 
 /// Quits Radian, installs the waiting release and opens Radian again.
 void RTRelaunchToUpdate(void);
-/// Quits Radian and opens the original so it can update itself. The tweaks come back after that.
+/// Quits Radian and opens the original, which checks for updates. The tweaks come back once it's the newest.
 void RTUpdateRadian(void);

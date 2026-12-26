@@ -29,7 +29,7 @@ The tweaks are in **Radian > Settings > Tweaks**. If macOS blocks the install, t
 
 ## Updating
 
-**Radian** doesn't update while it has tweaks in it. Press **Relaunch to Update** in **Settings > Tweaks**: Radian opens without tweaks, you update it as usual, and the tweaks come back by themselves. If there was no update, quit Radian and they come back too.
+**Radian** doesn't update while it has tweaks in it. Press **Check for Updates** in **Settings > Tweaks**: Radian reopens without tweaks for a few seconds and checks. If it's the newest, it comes straight back with your tweaks. If there's an update, install it as usual, and the tweaks come back by themselves.
 
 **RadianTweaks** updates by itself when Radian quits, unless you built it from source. Then it's `git pull && ./install.sh`.
 
@@ -43,7 +43,7 @@ If an update changes something a tweak needs, that tweak turns itself off and sa
 
 Radian's copy of the Sparkle framework gets one extra line that loads the add-on, and a signature made on your Mac. Radian's own executable isn't touched, so your access and iCloud keep working. The original framework, the add-on and a log are in `~/Library/Application Support/RadianTweaks`.
 
-The add-on runs inside your browser, and any software running as you could replace it. Only install it if you're fine with that.
+The add-on runs inside your browser with everything Radian is allowed to do, like using your camera, microphone and iCloud. Any software running as you could replace it. Only install it if you're fine with that.
 
 ## License
 

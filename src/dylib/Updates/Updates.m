@@ -32,13 +32,21 @@ static BOOL Run(NSArray<NSString *> *arguments, void (^ended)(NSData *output)) {
     return NO;
 }
 
+static NSString *RadianVersion(void) { return [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"]; }
+
+NSDate *RTRadianChecked(void) {
+    NSDictionary *checked = [NSDictionary dictionaryWithContentsOfFile:RTSupport(@"checked.plist")];
+    return [checked[@"radian"] isEqual:RadianVersion()] ? checked[@"date"] : nil;
+}
+
 static void Check(void) {
     Run(@[ @"check" ], ^(NSData *output) {
         NSDictionary *found = [NSJSONSerialization JSONObjectWithData:output options:0 error:nil];
-        NSString *tested = [found isKindOfClass:NSDictionary.class] ? found[@"testedWith"] : nil;
-        NSString *current = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
-        if (![tested isKindOfClass:NSString.class] || [tested compare:current options:NSNumericSearch] != NSOrderedDescending) return;
-        sNewerRadian = tested;
+        if (![found isKindOfClass:NSDictionary.class]) return;
+        NSString *newest = RadianVersion();
+        for (NSString *key in @[ @"radianUpdate", @"testedWith" ])
+            if ([found[key] isKindOfClass:NSString.class] && [found[key] compare:newest options:NSNumericSearch] == NSOrderedDescending) newest = found[key];
+        sNewerRadian = [newest isEqual:RadianVersion()] ? nil : newest;
         RTPostStateChanged();
     });
 }
@@ -64,8 +72,10 @@ void RTRelaunchToUpdate(void) { HandOff(@[ @"apply" ]); }
 void RTUpdateRadian(void) { HandOff(@[ @"update-radian" ]); }
 
 void RTInstallUpdates(void) {
-    Check();
+    // Radian asks for its own updates a few seconds after it opens.
+    [NSTimer scheduledTimerWithTimeInterval:20 repeats:NO block:^(NSTimer *timer) { Check(); }];
     Download();
+    [NSTimer scheduledTimerWithTimeInterval:24 * 60 * 60 repeats:YES block:^(NSTimer *timer) { Check(); Download(); }];
     [NSNotificationCenter.defaultCenter addObserverForName:NSApplicationWillTerminateNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
         if (!sHandedOff && RTAutoUpdate() && RTWaitingVersion()) Run(@[ @"apply", @"--wait", @(getpid()).stringValue ], nil);
     }];

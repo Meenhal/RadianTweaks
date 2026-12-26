@@ -1,5 +1,6 @@
 // radianpatch puts RadianTweaks into Radian, takes it out, and keeps both up to date.
 // The radiantweaks command and the Tweaks page in Radian's settings both use it.
+#import "Answer.h"
 #import "Release.h"
 #import "Sparkle.h"
 #include <sys/mount.h>
@@ -92,7 +93,7 @@ static BOOL purge(void) {
         NSString *target = [NSFileManager.defaultManager destinationOfSymbolicLinkAtPath:link error:nil];
         if ([target.stringByStandardizingPath isEqual:inHome(@"bin/radiantweaks")] && !removeItem(link)) return NO;
     }
-    for (NSString *name in @[ @"bin", @"RadianTweaks.dylib", @"patches.json", @"pristine", @"staged", @"release.plist", @"source-dir", @"safe-mode.plist", @"radianpatch.log", @".lock" ])
+    for (NSString *name in @[ @"bin", @"RadianTweaks.dylib", @"patches.json", @"pristine", @"staged", @"release.plist", @"checked.plist", @"source-dir", @"safe-mode.plist", @"radianpatch.log", @".lock" ])
         if (!removeItem(inHome(name))) return NO;
     [NSUserDefaults.standardUserDefaults removePersistentDomainForName:env("RADIANTWEAKS_DOMAIN") ?: @"com.radiantweaks"];
     if (rmdir(gHome.fileSystemRepresentation) != 0) printf("Kept %s, because it has other files in it.\n", gHome.UTF8String);
@@ -107,32 +108,71 @@ static BOOL uninstall(BOOL relaunch, BOOL everything) {
 
 #pragma mark Updating Radian
 
-/// Radian only updates itself, and only when it's unchanged. So this puts the original back, opens it,
-/// and adds RadianTweaks again once Radian has updated. The new version has been opened by then, which
-/// macOS wants before it accepts any change.
-static BOOL updateRadian(BOOL relaunch) {
-    NSString *before = radianVersion();
-    if (!isPatched()) return fail(@"RadianTweaks isn't in Radian, so Radian updates by itself.");
-    if (!quitRadian() || !restore() || !openRadian()) return NO;
-    say(@"Radian %@ is open without tweaks. Update it as usual, and the tweaks come back by themselves. If there's no update, just quit Radian.", before);
-    unlockHome();
+/// macOS counts this process as part of the Radian that started it. When someone force quits Radian in the
+/// Dock, this is asked to stop too, and the tweaks have to come back first.
+static volatile sig_atomic_t sHurry;
+static void hurry(int signal) { sHurry = 1; }
+
+/// Settings shows when Radian was last checked.
+static void rememberCheck(void) {
+    [@{ @"date" : NSDate.date, @"radian" : infoValue(@"CFBundleShortVersionString") ?: @"" } writeToURL:[NSURL fileURLWithPath:inHome(@"checked.plist")] error:nil];
+}
+
+static BOOL backWithTweaks(NSString *news) {
+    if (!testing()) sleep(2);  // let Radian finish bringing back its windows before it saves them again
+    return quitRadian() && patch() && openRadian() && say(@"%@ The tweaks are back.", news);
+}
+
+/// Changes when Radian is replaced, even by a security update with the same version. Nil in between.
+static NSString *radianCopy(void) {
+    NSNumber *file = [NSFileManager.defaultManager attributesOfItemAtPath:inApp(@"Contents/MacOS/Radian") error:nil][NSFileSystemFileNumber];
+    return radianVersion() && file ? [NSString stringWithFormat:@"%@ %@", radianVersion(), file] : nil;
+}
+
+/// Waits until Radian has updated and opened again, or was closed without updating.
+static BOOL waitForUpdate(NSString *before, BOOL *updated) {
     int closed = 0;
-    for (int seconds = 0; seconds < 24 * 60 * 60; seconds++) {
+    for (int seconds = 0; seconds < 24 * 60 * 60 && !sHurry; seconds++) {
         sleep(1);
-        NSString *now = radianVersion();
-        BOOL open = radianPID() != 0;
-        closed = open || radianIsUpdating() ? 0 : closed + 1;
+        NSString *now = radianCopy();
         if (!now) continue;  // being replaced
-        BOOL updated = ![now isEqual:before];
-        // While it's closed Radian may be installing its update, so give it time before calling it done.
-        if (updated ? !open : closed < (testing() ? 3 : 30)) continue;
-        if (updated) sleep(testing() ? 1 : 5);
-        if (!lockHome() || !patch()) return NO;
-        if (!updated) return say(@"Radian is still %@, and the tweaks are back.", before);
-        if (!reopen(relaunch)) return NO;
-        return say(@"Radian is now %@, and the tweaks are back%@.", now, relaunch ? @"" : @" the next time it opens");
+        BOOL open = radianPID() != 0;
+        *updated = ![now isEqual:before];
+        if (*updated && open) return YES;
+        // Radian's installer runs before Radian closes, so without one there's no update coming.
+        closed = open || radianIsUpdating() ? 0 : closed + 1;
+        if (!*updated && closed >= 3) return YES;
     }
-    return fail(@"Radian didn't update within a day. Run radiantweaks doctor to put the tweaks back.");
+    // Asked to stop. Changing Radian while its installer works would break the update.
+    for (int i = 0; sHurry && i < 20 && radianPID(); i++) usleep(100000);
+    return sHurry && !radianIsUpdating() ? YES : fail(@"Radian didn't finish updating. Run radiantweaks doctor to put the tweaks back.");
+}
+
+/// Radian only updates itself, and only when it's unchanged. So this puts the original back and opens it.
+/// Without an update the tweaks come straight back. With one, they come back once Radian has updated. The new
+/// version has been opened by then, which macOS wants before it accepts any change.
+static BOOL updateRadian(BOOL relaunch) {
+    NSString *before = radianVersion(), *copy = radianCopy(), *update;
+    if (!isPatched()) return fail(@"RadianTweaks isn't in Radian, so Radian updates by itself.");
+    signal(SIGTERM, hurry);
+    forgetAnswer();
+    if (!quitRadian() || !restore() || !openRadian()) return NO;
+    say(@"Checking for a new Radian...");
+    switch (waitForAnswer(&update)) {
+        case AnswerCurrent: rememberCheck(); return backWithTweaks([NSString stringWithFormat:@"Radian %@ is the newest.", before]);
+        case AnswerFailed: return backWithTweaks(@"Radian couldn't check for updates. Try again later.");
+        case AnswerUpdate: say(@"Radian %@ is out. Install it in Radian, and the tweaks come back by themselves.", update ?: @""); break;
+        case AnswerNone: if (radianPID()) say(@"Radian is open without tweaks. If it has an update, install it. If not, quit Radian. The tweaks come back either way."); break;
+    }
+    unlockHome();
+    BOOL updated = NO;
+    if (!waitForUpdate(copy, &updated)) return NO;
+    if (updated && !sHurry) sleep(testing() ? 1 : 5);
+    if (!lockHome() || !patch()) return NO;
+    if (!updated) return say(@"Radian is still %@, and the tweaks are back.", before);
+    rememberCheck();
+    if (!reopen(relaunch && !sHurry)) return NO;
+    return say(@"Radian is now %@, and the tweaks are back%@.", radianVersion(), relaunch ? @"" : @" the next time it opens");
 }
 
 #pragma mark Status
@@ -148,6 +188,7 @@ static BOOL status(BOOL online) {
         @"installed" : installedRelease()[@"tag"] ?: NSNull.null,
         @"staged" : stagedRelease()[@"tag"] ?: NSNull.null,
         @"latest" : latest[@"tag"] ?: NSNull.null,
+        @"radianUpdate" : answeredUpdate() ?: NSNull.null,
         @"testedWith" : latest[@"radian"] ?: NSNull.null,
         @"available" : @((BOOL)isNewRelease(latest)),
         @"problem" : problem ?: NSNull.null,
@@ -161,13 +202,13 @@ static const char kUsage[] =
     "usage: radianpatch <command>\n"
     "  install [--relaunch]               put RadianTweaks into Radian; --relaunch quits and reopens Radian\n"
     "  uninstall [--relaunch] [--purge]   put the original Radian back; --purge also deletes RadianTweaks and its settings\n"
-    "  update-radian [--relaunch]         let Radian update itself, then put RadianTweaks back\n"
+    "  update-radian [--relaunch]         check for a new Radian, let it update itself, then put RadianTweaks back\n"
     "  self-update                        download the latest RadianTweaks release\n"
     "  apply [--relaunch]                 install a downloaded release\n"
     "  status                             what's installed, as JSON\n"
     "  check                              the same, and whether there's a new release\n"
     "--wait <pid> waits for that process to quit first.\n"
-    "For tests: RADIANPATCH_HOME, RADIANPATCH_APP, RADIANPATCH_REQUIREMENT, RADIANPATCH_RELEASES, RADIANTWEAKS_DOMAIN, RADIANTWEAKS_LINK_DIR.\n";
+    "For tests: RADIANPATCH_HOME, RADIANPATCH_APP, RADIANPATCH_REQUIREMENT, RADIANPATCH_RELEASES, RADIANPATCH_ANSWERS, RADIANTWEAKS_DOMAIN, RADIANTWEAKS_LINK_DIR.\n";
 
 static NSString *findRadian(void) {
     NSString *home = [NSHomeDirectory() stringByAppendingPathComponent:@"Applications/Radian.app"];

@@ -2,16 +2,16 @@
 # Tests radianpatch on a stand-in for Radian: a small signed app with a Sparkle framework that
 # does nothing. Never touches the real one. Each part has its own folder, so make check runs them
 # at the same time.
-#   tests/radianpatch.sh install|releases|update-radian
+#   tests/radianpatch.sh install|releases|check-radian|update-radian
 set -uo pipefail
 cd "${0:A:h}/.."
 work=$(mktemp -d); work=${work:A}
 # macOS shows these paths with or without /private, so processes are matched by the folder's own name.
-trap 'pkill -f "/${work:t}/"; kill $watchdog 2>/dev/null; rm -rf "$work"' EXIT
+trap 'pkill -f "/${work:t}/"; kill $watchdog 2>/dev/null; defaults delete $RADIANPATCH_ANSWERS 2>/dev/null; rm -rf "$work" ~/Library/Preferences/$RADIANPATCH_ANSWERS.plist' EXIT
 perl -e 'sleep 60; kill TERM => shift' $$ & watchdog=$!
 trap 'echo "✗ stopped, or took longer than a minute"; exit 1' TERM INT
 export RADIANPATCH_HOME="$work/home folder" RADIANPATCH_APP=$work/Radian.app RADIANPATCH_REQUIREMENT='identifier "studio.lustral.browser"'
-export RADIANPATCH_RELEASES=file://$work/releases RADIANTWEAKS_DOMAIN=com.radiantweaks.test.$$ RADIANTWEAKS_LINK_DIR=$work/links LOADED=$work/loaded
+export RADIANPATCH_RELEASES=file://$work/releases RADIANTWEAKS_DOMAIN=com.radiantweaks.test.$$ RADIANTWEAKS_LINK_DIR=$work/links RADIANPATCH_ANSWERS=com.radiantweaks.test.$$.answers LOADED=$work/loaded
 patch=$PWD/build/radianpatch failed=0
 
 ok() { if eval "$2"; then echo "✓ $1"; else echo "✗ $1"; failed=1; fi }
@@ -57,6 +57,17 @@ release() {
 make_app $RADIANPATCH_APP 1.0 10
 mkdir -p $RADIANPATCH_HOME/bin $RADIANTWEAKS_LINK_DIR; addon one $RADIANPATCH_HOME/RadianTweaks.dylib
 
+# What Radian saves when its developer answers: whether there's an update.
+asked() { ((++asks)); defaults write $RADIANPATCH_ANSWERS updates.lastAttempt -date "$(date -u -v+${asks}M '+%F %T +0000')"; }
+answer() {
+  asked; local payload=$(printf '{"issuedAt":%s,"update":%s}' $asks "$1" | base64 | tr '+/' '-_' | tr -d '=')
+  defaults write $RADIANPATCH_ANSWERS updates.decision -data $(printf '{"payload":"%s"}' $payload | xxd -p | tr -d '\n')
+}
+close() { pkill -f "/${work:t}/Radian.app/"; }
+begin() { rm -f $LOADED; $patch update-radian --relaunch >$work/update.txt & update=$!; sleep 1.5; }
+back='[[ $(value patched) == true && $(value open) == true && $(cat $LOADED) == one ]]'
+asks=0; answer null
+
 case ${1:-} in
 install)
   before=$(cd $RADIANPATCH_APP && find . -type f -exec shasum {} + | sort)
@@ -89,26 +100,40 @@ releases)
   release v3; echo x >>$work/releases/download/v3/RadianTweaks.zip
   ok "a damaged download is refused" '! $patch self-update 2>/dev/null && [[ $(value installed) == v2 && ! -e $RADIANPATCH_HOME/staged/RadianTweaks ]]'
   ;;
+check-radian)
+  $patch install >/dev/null; $RADIANPATCH_APP/Contents/MacOS/Radian & disown; sleep 0.5
+
+  begin
+  ok "the original opens to check" '[[ $(value patched) == false && $(value open) == true ]]'
+  answer null; wait $update; sleep 0.5
+  ok "with no update, the tweaks come straight back" "$back && grep -q newest $work/update.txt"
+
+  begin; asked; wait $update; sleep 0.5
+  ok "and when Radian can't check" "$back && grep -q \"couldn't check\" $work/update.txt"
+
+  begin; close; wait $update
+  ok "and when Radian is closed early" '[[ $(value patched) == true ]]'
+
+  ;;
 update-radian)
-  $patch install >/dev/null
-  $RADIANPATCH_APP/Contents/MacOS/Radian & disown
-  sleep 0.5; $patch update-radian --relaunch >$work/update.txt & update=$!
-  sleep 3
-  ok "the original opens so Radian can update" '[[ $(value patched) == false && $(value open) == true ]]'
+  $patch install >/dev/null; $RADIANPATCH_APP/Contents/MacOS/Radian & disown; begin
+  answer '{"version":"2.0"}'; sleep 1.5
+  ok "with an update, the original stays open" '[[ $(value patched) == false && $(value open) == true ]] && grep -q "2.0 is out" $work/update.txt'
+  close; kill $update; wait $update
+  ok "a force quit in the Dock doesn't lose the tweaks" '[[ $(value patched) == true ]]'
+
+  $RADIANPATCH_APP/Contents/MacOS/Radian & disown; begin; answer '{"version":"2.0"}'; sleep 1
   # Radian closes while its installer works, for longer than radianpatch waits for a plain quit.
   make_app $work/Radian-2.app 2.0 20
   mkdir -p $work/studio.lustral.browser; cp /bin/sleep $work/studio.lustral.browser/Autoupdate; codesign -fs - $work/studio.lustral.browser/Autoupdate 2>/dev/null
   $work/studio.lustral.browser/Autoupdate 5 & installer=$!
-  pkill -f "/${work:t}/Radian.app/"; wait $installer
+  close; wait $installer
   ok "waits while Radian installs an update" '[[ $(value patched) == false ]]'
   mv $RADIANPATCH_APP $work/old.app; mv $work/Radian-2.app $RADIANPATCH_APP
   rm -f $LOADED; $RADIANPATCH_APP/Contents/MacOS/Radian & disown
   wait $update; sleep 0.5
-  ok "tweaks come back in the new Radian" '[[ $(value radian) == "2.0 (20)" && $(value patched) == true && $(value open) == true && $(cat $LOADED) == one ]]'
-  $patch update-radian >/dev/null & update=$!
-  sleep 3; pkill -f "/${work:t}/Radian.app/"; wait $update
-  ok "tweaks come back when there was no update" '[[ $(value radian) == "2.0 (20)" && $(value patched) == true && $(opened) == one ]]'
+  ok "tweaks come back in the new Radian" "$back && [[ \$(value radian) == '2.0 (20)' ]]"
   ;;
-*) echo "usage: tests/radianpatch.sh install|releases|update-radian" >&2; exit 2 ;;
+*) echo "usage: tests/radianpatch.sh install|releases|check-radian|update-radian" >&2; exit 2 ;;
 esac
 exit $failed

@@ -50,7 +50,7 @@ enum Command {
     Import { path: PathBuf },
     /// Install the latest RadianTweaks release
     Update,
-    /// Let Radian update itself, then put the tweaks back
+    /// Check for a new Radian, and let it update itself
     UpdateRadian,
     /// Put the original Radian back
     #[command(visible_alias = "uninstall")]
@@ -95,7 +95,7 @@ fn run(command: Command, yes: bool) -> Result<()> {
             patch::run(&["apply"])
         }
         Command::UpdateRadian => {
-            confirm("Radian quits, opens without tweaks, and gets them back after it updates. Continue?", yes)?;
+            confirm("Radian reopens without tweaks to check for updates, and gets them back when it's done. Continue?", yes)?;
             patch::run(&["update-radian", "--relaunch"])
         }
         Command::Restore { purge } => {

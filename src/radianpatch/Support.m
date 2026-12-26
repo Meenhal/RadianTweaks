@@ -4,6 +4,7 @@
 #include <sys/clonefile.h>
 #include <sys/file.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <sys/xattr.h>
 #include <fts.h>
 
@@ -188,6 +189,7 @@ BOOL radianIsUpdating(void) {
 
 BOOL waitForQuit(pid_t pid, int seconds) {
     for (int i = 0; i < seconds * 10; i++) {
+        if (pid > 0) waitpid(pid, NULL, WNOHANG);  // tests open Radian as a child, which stays around until this
         if (pid <= 0 || (kill(pid, 0) != 0 && errno == ESRCH)) return YES;
         usleep(100000);
     }

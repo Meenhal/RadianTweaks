@@ -15,7 +15,7 @@
 The design follows [DiaTweaks](https://github.com/JaceThings/DiaTweaks). It has no license, so don't copy its code. Two things are different because Radian is:
 
 - **Only Sparkle is patched.** Radian's iCloud and keychain access depend on its developer's signature, so its executable has to stay as it is.
-- **Radian updates itself.** It has no public downloads, and only gives updates to an unmodified copy. So `radianpatch update-radian` puts the original back, waits for the update, and patches again. Don't work around that check.
+- **Radian updates itself.** It has no public downloads, and only gives updates to an unmodified copy. So `radianpatch update-radian` puts the original back and opens it, then reads the answer Radian saves in its preferences. With no update it patches again right away; with one it waits for Radian to install it first. Don't work around that check.
 
 ## Adding a tweak
 

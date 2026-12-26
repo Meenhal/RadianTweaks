@@ -36,7 +36,7 @@ build/radianpatch: $(wildcard src/radianpatch/*) Makefile
 	clang $(CFLAGS) -DRT_REPO='"$(REPO)"' -framework AppKit -o $@ $(filter %.m,$^)
 
 # Everything that runs without Radian.
-check: check-patches check-cli check-safe-mode check-install check-releases check-update-radian
+check: check-patches check-cli check-safe-mode check-install check-releases check-check-radian check-update-radian
 
 check-patches: build/patches.json
 	@scripts/check-patches
@@ -47,7 +47,7 @@ check-cli:
 check-safe-mode: build/safe-mode
 	@$<
 
-check-install check-releases check-update-radian: check-%: build/radianpatch
+check-install check-releases check-check-radian check-update-radian: check-%: build/radianpatch
 	@tests/radianpatch.sh $*
 
 build/safe-mode: tests/safe-mode.m src/dylib/SafeMode/SafeMode.m $(HEADERS)
@@ -68,4 +68,4 @@ patch:
 clean:
 	rm -rf build cli/target
 
-.PHONY: all test patch check check-patches check-cli check-safe-mode check-install check-releases check-update-radian clean
+.PHONY: all test patch check check-patches check-cli check-safe-mode check-install check-releases check-check-radian check-update-radian clean
