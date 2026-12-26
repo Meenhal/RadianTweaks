@@ -27,10 +27,10 @@
   const pack = (value) => map(value, (each) => (bytes(each) ? { $bytes: encode(each) } : undefined));
   const unpack = (value) => map(value, (each) => (each?.$bytes === undefined ? undefined : decode(each.$bytes)));
 
-  // An object that passes for one the browser made.
+  // An object that passes for one the browser made. Sites can change it: GitHub gives it a toJSON of its own.
   const make = (type, values) => {
     const object = Object.create(type.prototype);
-    for (const [name, value] of Object.entries(values)) Object.defineProperty(object, name, { value, enumerable: true });
+    for (const [name, value] of Object.entries(values)) Object.defineProperty(object, name, { value, enumerable: true, writable: true, configurable: true });
     return object;
   };
   const credential = (kind, { id, authenticatorAttachment, extensions, response }) => {
