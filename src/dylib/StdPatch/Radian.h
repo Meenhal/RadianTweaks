@@ -10,7 +10,7 @@
 #define RTRadianSelectedTab "SelectorGlass"
 #define RTRadianPopover "NativePopover.Panel"
 #define RTRadianProfileButton "SidebarProfileButtonView"
-#define RTRadianSpaces "SidebarSpacesView"
+#define RTRadianToolbarButton "ShellToolbarButton"
 #define RTRadianSpaceSwipe "SpaceSwipeReader.SwipeView"
 #define RTRadianSidebarState "SidebarColumnState"
 #define RTRadianSettingsWindow "SettingsWindow"

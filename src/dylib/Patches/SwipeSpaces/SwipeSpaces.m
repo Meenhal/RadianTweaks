@@ -1,5 +1,6 @@
 #import "StdPatch/StdPatch.h"
 #import "Patches/SwipeSpaces/SpaceDots.h"
+#import "Patches/SwipeSpaces/SpaceIcon.h"
 #import "RadianTweaks-Swift.h"
 #import <objc/runtime.h>
 
@@ -19,6 +20,17 @@ static void PutBack(void) {
     sState = nil;
 }
 
+static BOOL IsCompact(NSView *spaces) { return RTBool(RTObject(spaces, "state"), "_compact"); }
+
+/// Has to be before Radian draws the icon of another space.
+static void UpdateIcon(NSView *spaces) {
+    static const void *kShown = &kShown;
+    if (!sPatch->on || !spaces.window || IsCompact(spaces)) return objc_setAssociatedObject(spaces, kShown, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    NSNumber *shown = [RTSpaces shownIn:spaces.window state:RTObject(spaces, "state")], *before = objc_getAssociatedObject(spaces, kShown);
+    objc_setAssociatedObject(spaces, kShown, shown, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if (before && shown && ![before isEqual:shown]) RTAnimateSpaceIcon(spaces.window);
+}
+
 static NSEvent *Listen(NSView *reader, Listener listener, NSEvent *event) {
     id state = sPatch->on && !sState && reader.window && event.window == reader.window ? RTObject(reader.superview, "state") : nil;
     if (![state isKindOfClass:RTClass(RTRadianSidebarState)] || RTBool(state, "_compact")) return listener(event);
@@ -26,6 +38,7 @@ static NSEvent *Listen(NSView *reader, Listener listener, NSEvent *event) {
     RTSetBool(state, "_compact", YES);
     NSEvent *left = listener(event);
     PutBack();
+    UpdateIcon(reader.superview);
     return left;
 }
 
@@ -82,8 +95,6 @@ static void Swipe(NSView *reader, NSEventPhase step, CGFloat moved) {
 static const void *kDots = &kDots;
 static const CGFloat kFooter = 36, kMargin = 8;
 
-static BOOL IsCompact(NSView *spaces) { return RTBool(RTObject(spaces, "state"), "_compact"); }
-
 static NSView *ReaderIn(NSView *spaces) {
     for (NSView *view in spaces.subviews) if ([view isKindOfClass:RTClass(RTRadianSpaceSwipe)]) return view;
     return nil;
@@ -91,46 +102,63 @@ static NSView *ReaderIn(NSView *spaces) {
 
 static void Pick(NSView *spaces, NSUInteger index) {
     NSView *reader = ReaderIn(spaces);
-    for (RTBrowserWindow *window in RTBrowserWindow.all) {
-        if (window.window != spaces.window) continue;
-        NSInteger active = [[window.spaces valueForKey:@"number"] indexOfObject:@(window.space)];
-        if (active == NSNotFound) return;
-        for (NSInteger left = (NSInteger)index - active; left; left += left < 0 ? 1 : -1) Swipe(reader, NSEventPhaseNone, left < 0 ? 1 : -1);
-    }
+    RTSpaces *all = spaces.window ? [[RTSpaces alloc] initWithWindow:spaces.window] : nil;
+    if (!all) return;
+    for (NSInteger left = (NSInteger)index - all.active; left; left += left < 0 ? 1 : -1) Swipe(reader, NSEventPhaseNone, left < 0 ? 1 : -1);
 }
+
+static NSArray<NSView *> *ListsIn(NSView *spaces) {
+    NSMutableArray *lists = [NSMutableArray array];
+    for (NSView *pages in spaces.subviews) for (NSView *list in pages.subviews) if ([list isKindOfClass:RTClass(RTRadianTabList)]) [lists addObject:list];
+    return lists;
+}
+
+/// Tabs fade out behind the dots, like in Compact. Radian does that by itself when it's asked to, but only draws it
+/// again when the tabs scroll, so it's told they did.
+static void Fade(NSView *list, BOOL fades) {
+    if (RTBool(list, "fadesBottom") == fades) return;
+    RTSetBool(list, "fadesBottom", fades);
+    NSView *clip = [RTObject(list, "scrollView") contentView];
+    if (clip) [NSNotificationCenter.defaultCenter postNotificationName:NSViewBoundsDidChangeNotification object:clip];
+}
+
+static BOOL ShouldFade(NSView *spaces) { return sPatch->on && objc_getAssociatedObject(spaces, kDots) && !IsCompact(spaces); }
 
 static void ShowDots(NSView *spaces) {
     RTSpaceDots *dots = objc_getAssociatedObject(spaces, kDots);
-    RTBrowserWindow *window = nil;
-    if (sPatch->on && spaces.window && !IsCompact(spaces)) for (RTBrowserWindow *each in RTBrowserWindow.all) if (each.window == spaces.window) window = each;
-    NSArray<RTSpace *> *all = window.isPrivate ? nil : window.spaces;
-    NSUInteger active = [[all valueForKey:@"number"] indexOfObject:@(window.space)];
-    BOOL shows = all.count > 1 && active != NSNotFound;
+    RTSpaces *all = sPatch->on && spaces.window && !IsCompact(spaces) ? [[RTSpaces alloc] initWithWindow:spaces.window] : nil;
+    BOOL shows = all.names.count > 1;
     if (shows && !dots) {
-        dots = [[RTSpaceDots alloc] initWithFrame:NSMakeRect((NSWidth(spaces.frame) - 120) / 2, NSHeight(spaces.frame) - kFooter - kMargin, 120, kFooter)];
+        // Beside the spaces, not in them: Media Controls makes those shorter, and the dots stay below it.
+        NSView *column = spaces.superview;
+        dots = [[RTSpaceDots alloc] initWithFrame:NSMakeRect((NSWidth(column.bounds) - 120) / 2, NSHeight(column.bounds) - kFooter - kMargin, 120, kFooter)];
         dots.autoresizingMask = NSViewMinXMargin | NSViewMaxXMargin | NSViewMinYMargin;
         __weak NSView *weak = spaces;
         dots.pick = ^(NSUInteger index) { Pick(weak, index); };
         objc_setAssociatedObject(spaces, kDots, dots, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        [spaces addSubview:dots];
+        [column addSubview:dots positioned:NSWindowAbove relativeTo:spaces];
+        column.needsLayout = YES;
     } else if (!shows && dots) {
-        [dots removeFromSuperview];
+        // Compact's own fade in at the same time.
+        [NSAnimationContext runAnimationGroup:^(NSAnimationContext *context) {
+            context.duration = 0.15;
+            dots.animator.alphaValue = 0;
+        } completionHandler:^{
+            dots.superview.needsLayout = YES;
+            [dots removeFromSuperview];
+        }];
         objc_setAssociatedObject(spaces, kDots, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    if (shows) [dots showNames:[all valueForKey:@"name"] active:active];
+    if (shows) [dots showNames:all.names active:all.active];
     if (IsCompact(spaces) || (!shows && !dots)) return;
-    // Tabs fade out behind the dots, like in Compact. Radian does that by itself when it's asked to.
-    for (NSView *list in RTViews(RTRadianTabList)) {
-        if (![list isDescendantOf:spaces] || RTBool(list, "fadesBottom") == shows) continue;
-        RTSetBool(list, "fadesBottom", shows);
-        list.needsLayout = YES;
-    }
+    for (NSView *list in ListsIn(spaces)) Fade(list, shows);
 }
 
 /// Radian places the spaces on every frame while they move, and whenever they change.
 static void Placed(NSView *spaces) {
     static const void *kWaiting = &kWaiting;
     if (objc_getAssociatedObject(spaces, kWaiting)) return;
+    UpdateIcon(spaces);
     objc_setAssociatedObject(spaces, kWaiting, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     __weak NSView *weak = spaces;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 50 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
@@ -143,18 +171,48 @@ static void Placed(NSView *spaces) {
 
 #pragma mark Hooks
 
+static BOOL sLayingOut;
+static void (*sLayout)(NSView *, SEL);
+static void Layout(NSView *self, SEL _cmd) {
+    UpdateIcon(self);
+    BOOL before = sLayingOut;
+    sLayingOut = YES;
+    sLayout(self, _cmd);
+    sLayingOut = before;
+    if (ShouldFade(self)) for (NSView *list in ListsIn(self)) Fade(list, YES);
+}
+
 static NSRect (*sBounds)(NSView *, SEL);
 static NSRect Bounds(NSView *self, SEL _cmd) {
     if (RT_CALLED_BY_RADIAN) {
         PutBack();
         Placed(self);
+        // Radian turns the fade off just before this. Layout always comes before drawing, so nobody sees it.
+        if (!sLayingOut && ShouldFade(self)) for (NSView *list in ListsIn(self)) if (!RTBool(list, "fadesBottom")) self.needsLayout = YES;
     }
     return sBounds(self, _cmd);
 }
 
+/// Radian only knows about its own views in the sidebar. Some of those can be on top, like the address bar's suggestions.
+static NSView *(*sHitTest)(NSView *, SEL, NSPoint);
+static NSView *HitTest(NSView *column, SEL _cmd, NSPoint point) {
+    NSView *hit = sHitTest(column, _cmd, point), *spaces = RTObject(column, "list");
+    RTSpaceDots *dots = spaces ? objc_getAssociatedObject(spaces, kDots) : nil;
+    NSView *dot = [dots hitTest:[column convertPoint:point fromView:column.superview]];
+    return dot && (!hit || hit == column || [hit isDescendantOf:spaces] || [hit isDescendantOf:RTObject(column, "footer")]) ? dot : hit;
+}
+
+/// The dots come and go together with Compact's buttons, before Media Controls looks what's at the bottom.
+static void (*sLayoutColumn)(NSView *, SEL);
+static void LayoutColumn(NSView *column, SEL _cmd) {
+    NSView *spaces = RTObject(column, "list");
+    if (spaces && IsCompact(spaces) == (objc_getAssociatedObject(spaces, kDots) != nil)) ShowDots(spaces);
+    sLayoutColumn(column, _cmd);
+}
+
 static BOOL Available(void) {
     return class_getInstanceVariable(RTClass(RTRadianSidebarState), "_compact") && class_getInstanceVariable(RTClass(RTRadianSpaces), "state")
-        && class_getInstanceVariable(RTClass(RTRadianSpaces), "position");
+        && class_getInstanceVariable(RTClass(RTRadianSpaces), "position") && class_getInstanceVariable(RTClass(RTRadianTabList), "fadesBottom");
 }
 
 static void Install(RTPatch *patch) {
@@ -162,6 +220,9 @@ static void Install(RTPatch *patch) {
     Method add = class_getClassMethod(NSEvent.class, @selector(addLocalMonitorForEventsMatchingMask:handler:));
     sAddMonitor = (void *)method_setImplementation(add, (IMP)AddMonitor);
     sBounds = (void *)RTHook(RTRadianSpaces, @selector(bounds), (IMP)Bounds);
+    sLayoutColumn = (void *)RTHook(RTRadianSidebar, @selector(layout), (IMP)LayoutColumn);
+    sHitTest = (void *)RTHook(RTRadianSidebar, @selector(hitTest:), (IMP)HitTest);
+    sLayout = (void *)RTHook(RTRadianSpaces, @selector(layout), (IMP)Layout);
     sMoved = (void *)RTHook(RTRadianSpaceSwipe, @selector(viewDidMoveToWindow), (IMP)Moved);
     // Radian replaces the listener when the view moves, so windows that are already open get ours like this.
     if (sMoved) for (NSView *reader in RTViews(RTRadianSpaceSwipe)) Moved(reader, @selector(viewDidMoveToWindow));
@@ -213,12 +274,12 @@ RT_PATCH(SwipeSpaces) {
     .key = @"swipeSpaces",
     .order = 25,
     .title = @"Swipe Between Spaces",
-    .detail = @"Swipe on the sidebar to switch spaces in Simple mode, with dots below your tabs like in Compact.",
+    .detail = @"Compact mode already has this.",
     .section = @"Sidebar",
     .color = RTColorBlue,
     .glyph = @"<rect x='14' y='9' width='16' height='17' rx='3.5'/><path opacity='0.55' d='M8 12V23M36 12V23'/>"
               "<path d='M12 33H32M15.5 29.5L12 33L15.5 36.5M28.5 29.5L32 33L28.5 36.5'/>",
-    .classes = RTClasses(RTRadianSpaces, RTRadianSpaceSwipe, RTRadianSidebarState),
+    .classes = RTClasses(RTRadianSidebar, RTRadianSpaces, RTRadianSpaceSwipe, RTRadianSidebarState, RTRadianTabList),
     .available = Available,
     .install = Install,
     .apply = Apply,
