@@ -57,7 +57,8 @@ static void SetPlace(NSView *view, NSRect place) {
 
 static NSRect OnScreen(NSView *view, NSRect place) { return NSOffsetRect(place, 0, ToScreen(FoldIn(view.superview), NSMidY(place))); }
 
-// A tab that moves also moves the view behind it, to where the tab is on screen.
+// A tab that moves also moves the views behind it, to where the tab is on screen. Its highlight (RTRadianTabArtwork)
+// always goes exactly there, so it isn't hooked.
 static BOOL sMoving;
 static CGFloat sMoved;
 
@@ -125,6 +126,7 @@ static void Arrange(NSView *list, BOOL animated) {
     NSMutableArray<NSNumber *> *before = [NSMutableArray array];  // moving a tab also moves what's behind it
     for (NSView *view in views) [before addObject:@(NSMinY(view.frame))];
     for (NSView *view in views) {
+        if ([view isKindOfClass:RTClass(RTRadianTabArtwork)]) continue;
         NSRect place = Place(view);
         if (Folds()) SetPlace(view, place);
         else objc_setAssociatedObject(view, kPlace, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -365,7 +367,7 @@ static void Update(void) {
     if (!hooked) {
         if (!Folds()) return;
         hooked = YES;
-        for (const char *const *name = RTClasses(RTRadianTabRow, RTRadianFolderRow, RTRadianTabArtwork, RTRadianSelectedTab); *name; name++) HookPlaces(*name);
+        for (const char *const *name = RTClasses(RTRadianTabRow, RTRadianFolderRow, RTRadianSelectedTab); *name; name++) HookPlaces(*name);
         HookList();
         HookSidebar();
     }
@@ -406,6 +408,10 @@ NSString *RTVerifyAddTab(void) {
         for (NSView *view in list.subviews)
             if ([view isKindOfClass:RTClass(RTRadianTabRow)] && NSMidY(view.frame) > NSMinY(place)) first = MIN(first, NSMinY(view.frame));
         if (first != CGFLOAT_MAX && (first < NSMidY(place)) != Folds()) return Folds() ? @"the button's space is still there" : @"a tab is on top of the button";
+        NSMutableSet *rows = [NSMutableSet set];
+        for (NSView *view in list.subviews) if (![view isKindOfClass:RTClass(RTRadianTabArtwork)]) [rows addObject:@(NSMinY(view.frame))];
+        for (NSView *view in list.subviews)
+            if ([view isKindOfClass:RTClass(RTRadianTabArtwork)] && ![rows containsObject:@(NSMinY(view.frame))]) return @"a tab's highlight isn't behind it";
         if (!sHidden && NSMinY(button.frame) != (sLowered ? Bottom(list, NULL) : NSMinY(place))) return @"the button is in the wrong place";
     }
     return nil;

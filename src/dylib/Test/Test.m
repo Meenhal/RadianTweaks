@@ -40,10 +40,11 @@ static void Finish(NSString *path, NSMutableArray *problems, NSUInteger scenario
     [[NSJSONSerialization dataWithJSONObject:report options:0 error:nil] writeToFile:path atomically:YES];
 }
 
-/// Opens a second window and closes it, with every tweak on. Tweaks mustn't hold on to views that Radian is deleting.
+/// Opens tabs and a second window, and closes the window, with every tweak on. Tweaks mustn't hold on to views that Radian is deleting.
 static void CloseWindow(NSMutableArray *problems, void (^then)(void)) {
     NSArray<NSWindow *> *before = NSApp.windows;
     for (NSInteger i = 0; i < RTPatchCount; i++) RTSetPatch(RTPatches[i], YES);
+    for (int i = 0; i < 2; i++) [NSApp.delegate application:NSApp openURLs:@[ [NSURL URLWithString:@"about:blank"] ]];
     for (NSMenuItem *top in NSApp.mainMenu.itemArray)
         for (NSMenuItem *item in top.submenu.itemArray)
             if ([item.keyEquivalent isEqual:@"n"] && item.keyEquivalentModifierMask == NSEventModifierFlagCommand) [NSApp sendAction:item.action to:item.target from:item];
@@ -51,6 +52,8 @@ static void CloseWindow(NSMutableArray *problems, void (^then)(void)) {
         __weak NSView *list;
         @autoreleasepool {
             for (NSView *view in RTViews(RTRadianTabListContent)) if (![before containsObject:view.window]) list = view;
+            // Radian puts a tab's highlight behind it again when the tab's size is set.
+            for (NSView *tab in RTViews(RTRadianTabRow)) [tab setFrameSize:tab.frame.size];
             if (!list) [problems addObject:@"couldn't open a second window"];
             Check(problems);
             [list.window close];
