@@ -158,6 +158,19 @@ static void PointAt(NSString *place) {
     for (NSTrackingArea *area in areas) if (area.options & NSTrackingMouseMoved) [area.owner mouseMoved:moved];
 }
 
+/// "80,200,-30" moves two fingers 30 points down there, in five steps.
+static void Wheel(NSString *text) {
+    NSArray<NSString *> *parts = [text componentsSeparatedByString:@","];
+    NSWindow *window = BrowserWindow();
+    NSPoint point = PlaceNamed([NSString stringWithFormat:@"%@,%@", parts[0], parts[1]]);
+    NSView *under = [window.contentView hitTest:[window.contentView.superview convertPoint:point fromView:nil]];
+    for (int i = 0; i < 5; i++) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, i * 40 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+        CGEventRef event = CGEventCreateScrollWheelEvent(NULL, kCGScrollEventUnitPixel, 1, parts[2].intValue / 5);
+        [under scrollWheel:[NSEvent eventWithCGEvent:event]];
+        CFRelease(event);
+    });
+}
+
 /// Runs a script in every tab, as if someone had clicked there.
 static void RunScript(NSString *script) {
     NSData *json = [NSJSONSerialization dataWithJSONObject:@{ @"id" : @(1 << 29), @"method" : @"Runtime.evaluate", @"params" : @{ @"expression" : script, @"userGesture" : @YES } } options:0 error:nil];
@@ -244,6 +257,7 @@ __attribute__((constructor)) static void Inspect(void) {
         else if ([names.firstObject hasPrefix:@"click:"]) Click([names.firstObject substringFromIndex:6]);
         else if ([names.firstObject hasPrefix:@"press:"]) Mouse(BrowserWindow(), PlaceNamed([names.firstObject substringFromIndex:6]), NSEventTypeLeftMouseDown);
         else if ([names.firstObject hasPrefix:@"release:"]) Mouse(BrowserWindow(), PlaceNamed([names.firstObject substringFromIndex:8]), NSEventTypeLeftMouseUp);
+        else if ([names.firstObject hasPrefix:@"wheel:"]) Wheel([names.firstObject substringFromIndex:6]);
         else if ([names.firstObject hasPrefix:@"list:"]) {
             for (NSView *list in RTViews(RTRadianTabListContent)) {
                 NSClipView *clip = (NSClipView *)list.superview;

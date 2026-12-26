@@ -197,6 +197,13 @@ enum Motion {
     override func mouseExited(with event: NSEvent) { setPointed(false) }
     private func point(at event: NSEvent) { setPointed(isShown && area.contains(convert(event.locationInWindow, from: nil))) }
 
+    /// Up is louder, whichever way things scroll on this Mac. What rolls on after letting go doesn't count.
+    override func scrollWheel(with event: NSEvent) {
+        guard isShown, event.momentumPhase.isEmpty, event.scrollingDeltaY != 0, abs(event.scrollingDeltaY) >= abs(event.scrollingDeltaX) else { return }
+        let up = event.isDirectionInvertedFromDevice ? -event.scrollingDeltaY : event.scrollingDeltaY
+        Player.turnVolume(by: event.hasPreciseScrollingDeltas ? up / 250 : up < 0 ? -0.05 : 0.05)
+    }
+
     private var isPointed = false
     private var opening: DispatchWorkItem?
 
@@ -224,6 +231,7 @@ enum Motion {
     private func close() {
         opening?.cancel()
         isPointed = false
+        Player.pointAtVolume(false)
         withAnimation(Motion.animation) { state.isOpen = false }
     }
 }
@@ -231,5 +239,6 @@ enum Motion {
 private final class Host: NSHostingView<PlayerView> {
     override var acceptsFirstResponder: Bool { false }  // typing stays in the page
     override var mouseDownCanMoveWindow: Bool { false }
+    override func scrollWheel(with event: NSEvent) { superview?.scrollWheel(with: event) }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }

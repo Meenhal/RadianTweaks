@@ -1,5 +1,6 @@
 #import "StdPatch/StdPatch.h"
 #import "Patches/CommandLine/Tabs.h"
+#import "Patches/MediaControls/Volume.h"
 #import "RadianTweaks-Swift.h"
 #import <MediaPlayer/MediaPlayer.h>
 #import <objc/runtime.h>
@@ -105,6 +106,8 @@ static void Install(RTPatch *patch) {
         MPRemoteCommand *command = forward ? center.nextTrackCommand : center.previousTrackCommand;
         Send(command, [command newCommandEvent]);
     };
+    RTPlayer.findVolume = ^(RTRadianTab *tab, void (^done)(double)) { RTFindVolume(tab.container, done); };
+    RTPlayer.setVolume = ^(double volume, void (^done)(void)) { RTSetVolume(volume, done); };
     RTPlayer.seek = ^(double time) { Send(center.changePlaybackPositionCommand, [center.changePlaybackPositionCommand newCommandEventWithPositionTime:time]); };
 }
 
@@ -115,7 +118,7 @@ RT_PATCH(MediaControls) {
     .key = @"mediaControls",
     .order = 30,
     .title = @"Media Controls",
-    .detail = @"When a tab you’re not looking at plays something, shows it at the bottom of the sidebar. Point at it to skip, or click it to go to the tab.",
+    .detail = @"When a tab you’re not looking at plays something, shows it at the bottom of the sidebar. Point at it for its controls, scroll on it to change the volume, or click it to go to the tab.",
     .section = @"Sidebar",
     .color = RTColorBlue,
     .glyph = @"<path opacity='0.55' d='M8 34H36'/><path d='M17 10V25L30 17.5Z'/>",

@@ -68,11 +68,20 @@ struct PlayerView: View {
                     .frame(height: Self.bar)
                     .transition(.opacity)
             }
-            HStack(spacing: 14) {
+            HStack(spacing: 9) {
                 side(forward: false)
                 button(song.isPlaying ? "pause.fill" : "play.fill", song.isPlaying ? "Pause" : "Play", size: 15) { Player.toggle() }
                 side(forward: true)
             }
+            // The volume slides out over them.
+            .opacity(song.isVolumeOpen ? 0 : 1)
+            .animation(song.isVolumeOpen ? .easeOut(duration: 0.12) : .easeOut(duration: 0.2).delay(0.14), value: song.isVolumeOpen)
+            .offset(x: song.isVolumeOpen && !Motion.isReduced ? 16 : 0)
+            .allowsHitTesting(!song.isVolumeOpen)
+            .accessibilityHidden(song.isVolumeOpen)
+            .frame(maxWidth: .infinity)
+            // In line with the bar above.
+            .overlay(alignment: .leading) { Volume(song: song, state: state, room: state.width - 14).padding(.leading, 4) }
             .padding(.top, 2)
             .frame(height: Self.buttons, alignment: .top)
         }
@@ -220,6 +229,75 @@ private struct Artwork: View {
     }
 }
 
+/// An icon that opens into a bar.
+private struct Volume: View {
+    let song: Song
+    let state: PlayerState
+    let room: CGFloat
+    @State private var isDragged = false
+    @State private var isPointed = false
+
+    private var isOpen: Bool { song.isVolumeOpen }
+    private var width: CGFloat { max(0, room - 34) }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Button { Player.mute() } label: {
+                Image(systemName: song.volume == 0 ? "speaker.slash.fill" : "speaker.wave.3.fill", variableValue: song.volume)
+                    .font(.system(size: 11, weight: .medium))
+                    .opacity(isOpen || isPointed ? 1 : 0.5)
+                    .contentTransition(.symbolEffect(.replace.downUp, options: .speed(1.8)))
+            }
+            .buttonStyle(Round())
+            .disabled(!song.hasVolume)
+            .accessibilityLabel(song.volume == 0 ? "Unmute" : "Mute")
+            Bar(part: song.volume, isThick: true, animation: isDragged ? nil : .easeOut(duration: 0.12))
+                .frame(width: isOpen ? width : 0, height: 30)
+                .opacity(isOpen ? 1 : 0)
+                .padding(.leading, isOpen ? 4 : 0)
+                .contentShape(.rect)
+                .gesture(DragGesture(minimumDistance: 0)
+                    .onChanged { drag in
+                        (isDragged, state.isDragging) = (true, true)
+                        Player.changeVolume(to: drag.location.x / max(1, width))
+                    }
+                    .onEnded { _ in
+                        (isDragged, state.isDragging) = (false, false)
+                        Player.pointAtVolume(isPointed)
+                    })
+                .allowsHitTesting(isOpen)
+                .accessibilityElement()
+                .accessibilityLabel("Volume")
+                .accessibilityValue("\(Int((song.volume * 100).rounded()))%")
+                .accessibilityAdjustableAction { Player.turnVolume(by: $0 == .increment ? 0.05 : -0.05) }
+        }
+        .frame(width: isOpen ? room : 30, height: 30, alignment: .leading)
+        .contentShape(.rect)
+        .onHover {
+            isPointed = $0
+            Player.pointAtVolume($0 || isDragged)
+        }
+    }
+}
+
+private struct Bar: View {
+    let part: Double, isThick: Bool, animation: Animation?
+    var body: some View {
+        GeometryReader { area in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Ink(opacity: 0.14))
+                Rectangle().fill(Ink(opacity: 0.8))
+                    .frame(width: max(0, area.size.width * min(max(part, 0), 1)))
+                    .animation(animation, value: part)
+            }
+            .frame(height: isThick ? 6 : 4)
+            .clipShape(.capsule)
+            .frame(maxHeight: .infinity)
+            .animation(.spring(response: 0.25, dampingFraction: 0.8), value: isThick)
+        }
+    }
+}
+
 private struct Progress: View {
     let song: Song
     let state: PlayerState
@@ -232,7 +310,8 @@ private struct Progress: View {
         TimelineView(.periodic(from: .now, by: song.isPlaying && state.isOpen ? 0.5 : 3600)) { context in
             let position = dragged ?? song.position(at: max(context.date, song.moment))
             VStack(spacing: 2) {
-                bar(position / song.length)
+                Bar(part: position / song.length, isThick: isPointed || dragged != nil, animation: dragged == nil && song.isPlaying ? .linear(duration: 0.5) : nil)
+                    .frame(height: 12)
                 HStack {
                     Text(time(position)).contentTransition(.identity)
                     Spacer()
@@ -264,23 +343,6 @@ private struct Progress: View {
             guard song.canSeek else { return }
             Player.jump(direction == .increment ? 10 : -10)
         }
-    }
-
-    private func bar(_ part: Double) -> some View {
-        GeometryReader { area in
-            let thick: CGFloat = isPointed || dragged != nil ? 6 : 4
-            ZStack(alignment: .leading) {
-                Capsule().fill(Ink(opacity: 0.14))
-                Rectangle().fill(Ink(opacity: 0.8))
-                    .frame(width: max(0, area.size.width * min(max(part, 0), 1)))
-                    .animation(dragged == nil && song.isPlaying ? .linear(duration: 0.5) : nil, value: part)
-            }
-            .frame(height: thick)
-            .clipShape(.capsule)
-            .frame(maxHeight: .infinity)
-            .animation(.spring(response: 0.25, dampingFraction: 0.8), value: thick)
-        }
-        .frame(height: 12)
     }
 
     private func time(_ seconds: Double) -> String {

@@ -2,6 +2,7 @@
 import AppKit
 import MediaPlayer
 import Observation
+import SwiftUI
 
 /// What the card shows.
 @Observable final class Song {
@@ -13,6 +14,9 @@ import Observation
     var canSkipBack = false
     var canSkipForward = false
     var canSeek = false
+    var volume = 1.0  // as far as it's known
+    var hasVolume = true
+    var isVolumeOpen = false
     var isInList: Bool { canSkipBack || canSkipForward }
     /// Where it was at a moment.
     var position = 0.0
@@ -36,6 +40,10 @@ import Observation
     @objc static var play: (Bool) -> Void = { _ in }
     @objc static var skip: (_ forward: Bool) -> Void = { _ in }
     @objc static var seek: (Double) -> Void = { _ in }
+
+    /// Answers with less than 0 if it can't be changed.
+    @objc static var findVolume: (RadianTab, @escaping (Double) -> Void) -> Void = { _, done in done(-1) }
+    @objc static var setVolume: (Double, @escaping () -> Void) -> Void = { _, done in done() }
 
     private struct Session { weak var session: NSObject? }
     private static var sessions: [Session] = []  // that made sound, the last one last
@@ -78,6 +86,7 @@ import Observation
         asked = nil
         song.move(to: info[MPNowPlayingInfoPropertyElapsedPlaybackTime] as? Double ?? 0)
         set(\.isPlaying, rate > 0)
+        if isNew { song.hasVolume = true }
         if isNew || tab?.session == nil { find() }
     }
 
@@ -114,6 +123,74 @@ import Observation
     }
 
     static func jump(_ seconds: Double) { go(to: min(max(song.position(at: .now) + seconds, 0), song.length)) }
+
+    // MARK: Volume
+
+    private static var turned = 0.0  // since the page was asked for its volume
+    private static var unmuted = 0.5
+    private static var isPointing = false, isAsking = false, isSending = false, hasMore = false
+    private static var closing: DispatchWorkItem?
+
+    static func pointAtVolume(_ points: Bool) {
+        guard points != isPointing else { return }
+        isPointing = points
+        if points { turnVolume(by: 0) } else { closeVolume(after: 0.25) }
+    }
+
+    /// Opens it too.
+    static func turnVolume(by amount: Double) {
+        guard let tab, song.hasVolume else { return }
+        if song.isVolumeOpen { return changeVolume(to: song.volume + amount) }
+        // It can take a moment. It mustn't jump then.
+        turned = min(max(turned + amount, -0.15), 0.15)
+        guard !isAsking else { return }
+        isAsking = true
+        findVolume(tab) { volume in
+            isAsking = false
+            defer { turned = 0 }
+            guard tab === self.tab, isPointing || turned != 0 else { return }
+            guard volume >= 0 else { return withAnimation(Motion.animation) { song.hasVolume = false } }
+            song.volume = volume
+            withAnimation(Motion.animation) { song.isVolumeOpen = true }
+            changeVolume(to: volume + turned)
+        }
+    }
+
+    static func mute() {
+        guard song.isVolumeOpen else { return }
+        if song.volume > 0 { unmuted = song.volume }
+        changeVolume(to: song.volume > 0 ? 0 : unmuted)
+    }
+
+    static func changeVolume(to wanted: Double) {
+        closeVolume(after: 1)
+        let volume = min(max(wanted, 0), 1), old = song.volume
+        guard volume != old else { return }
+        // Like a dial: a tick every 5%, and a stronger one at both ends.
+        let isEnd = volume == 0 || volume == 1
+        if isEnd || Int(old * 20) != Int(volume * 20) { NSHapticFeedbackManager.defaultPerformer.perform(isEnd ? .levelChange : .alignment, performanceTime: .now) }
+        song.volume = volume
+        send()
+    }
+
+    private static func closeVolume(after delay: Double) {
+        closing?.cancel()
+        guard song.isVolumeOpen, !isPointing else { return }
+        let close = DispatchWorkItem { withAnimation(Motion.animation) { song.isVolumeOpen = false } }
+        closing = close
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: close)
+    }
+
+    /// One at a time, so a slow page skips some instead of falling behind.
+    private static func send() {
+        hasMore = true
+        guard !isSending else { return }
+        (isSending, hasMore) = (true, false)
+        setVolume(song.volume) {
+            isSending = false
+            if hasMore { send() }
+        }
+    }
 
     static func openTab() { if let tab { open(tab) } }
 
