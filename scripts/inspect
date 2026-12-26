@@ -3,11 +3,12 @@
 # Opens Settings in the test copy, presses each step by name, then saves build/test/<name>.png
 # (Settings), <name>-browser.png and <name>.txt (every view).
 #   shot:<file>     saves build/test/<file>.png at that point
-#   click:<x>,<y>   clicks in the browser window
+#   click:<x>,<y>   clicks in the browser window; tap:<x>,<y> in Settings
+#   type:<text>     types into Settings; type:cmd-f is a shortcut
 #   open:<urls>     opens pages
 #   film:<row>      switches to a row and records the animation
 #   browser:close   closes the browser window
-#   key:up key:down window:close appearance scroll:<points>
+#   key:up key:down key:return key:escape window:close appearance scroll:<points>
 #   menu:<title>    chooses a menu item
 #   drag:A>C+10     drags tab A to 10 points below the middle of tab C
 #   tabs            saves the order of the tabs in <name>.txt

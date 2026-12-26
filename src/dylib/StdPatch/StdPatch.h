@@ -45,6 +45,7 @@ struct RTPatch {
 
 extern RTPatch **RTPatches;
 extern NSInteger RTPatchCount;
+RTPatch *RTPatchNamed(NSString *key);
 void RTLoadPatches(void);
 void RTInstallPatches(void);
 

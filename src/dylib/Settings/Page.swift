@@ -1,4 +1,4 @@
-// Adds Tweaks to the pages Radian's settings window shows.
+// Adds Tweaks, and what Search.swift finds, to the pages Radian's settings window shows.
 //
 // Radian describes its settings as plain values: a list of sidebar sections, and the page
 // that's open with its sections and rows. Its own views draw whatever those say. So Tweaks is
@@ -6,22 +6,25 @@
 import AppKit
 import Observation
 
-private struct Row {
+struct Row {
     enum Control {
         case toggle(isOn: Bool, set: (Bool) -> Void)
         case button(String, action: () -> Void)
         case value(String)
+        case link([String])
+        case none
     }
     var id: String, title: String, info: String? = nil, isEnabled = true, icon: String? = nil
     var control: Control
 }
 
-private struct Card { var id: String, header: String? = nil, rows: [Row], footer: String? = nil }
+struct Card { var id: String, header: String? = nil, rows: [Row], footer: String? = nil }
 
 // Laid out like the values of SettingsControl's cases. Closures have to be stored inside a
 // struct, because Swift changes their shape when it handles them generically.
 private struct ToggleValue { var isOn: Bool; var set: (Bool) -> Void }
 private struct ButtonValue { var title: String; var destructive = false; var action: () -> Void }
+private struct LinkValue { var page: [String]; var detail: String? = nil }
 
 /// Radian draws its settings again when this changes, like it does for its own settings.
 @Observable private final class Changes {
@@ -32,8 +35,8 @@ private struct ButtonValue { var title: String; var destructive = false; var act
 }
 
 @objc(RTPage) final class Page: NSObject {
-    private static let path = ["radianTweaks"], title = "Tweaks"
-    private static let changes = Changes()
+    static let path = ["radianTweaks"]
+    private static let title = "Tweaks", changes = Changes()
 
     // MARK: Radian's types
 
@@ -67,6 +70,11 @@ private struct ButtonValue { var title: String; var destructive = false; var act
             && Layout.enumCase("value", of: control)?.type == String.self
     }()
 
+    /// The type of what a row has on its right.
+    static let controlType: Any.Type? = ["sections", "rows", "control"].reduce(pageType) { owner, name in
+        owner.flatMap { Layout.fields(ofStruct: $0).first { $0.name == name }?.type }.map { Layout.element($0) ?? $0 }
+    }
+
     /// The classes of the arrays that hold the sidebar's sections and the open pages.
     @objc static let sectionsStorage: AnyClass = storage(sectionsType!)
     @objc static let pagesStorage: AnyClass = storage(array(of: pageType!))
@@ -87,16 +95,35 @@ private struct ButtonValue { var title: String; var destructive = false; var act
 
     // MARK: Adding Tweaks
 
-    private static func stack(of controller: NSObject) -> Value { Value(controller, "navigation")!["stack"]! }
+    static func stack(of controller: NSObject) -> Value { Value(controller, "navigation")!["stack"]! }
 
-    /// Whether Tweaks is the page to show.
-    @objc static func isOpen(in controller: NSObject) -> Bool { stack(of: controller).elements.first?["path"]!.get() == path }
+    /// The pages to show, each opened from the one before it.
+    @objc(openPagesIn:) static func openPages(in controller: NSObject) -> [[String]] { stack(of: controller).elements.compactMap { $0["path"]!.get() } }
 
-    /// Called with the arrays Radian just filled in and is about to show. Radian doesn't know the
-    /// Tweaks page, so when that's the one to show it has gone back to its first page by now.
-    @objc static func add(toSections sections: UnsafeMutableRawPointer, pages: UnsafeMutableRawPointer, of controller: NSObject, open: Bool) {
+    static func open(_ pages: [[String]], in controller: NSObject) {
+        let stack = stack(of: controller)
+        guard let any = stack.elements.first else { return }
+        stack.set(elements: pages.map { path in
+            let id = Value(copying: any)
+            id["path"]!.set(path)
+            return id
+        })
+    }
+
+    /// Has Radian work out again what its settings show.
+    static func update() { changes.count += 1 }
+
+    /// Called with the arrays Radian just filled in and is about to show. Radian doesn't know our
+    /// pages, so when one of those is to be shown it has gone back to its first page by now.
+    /// `again` has it fill them in once more.
+    @objc static func add(toSections sections: UnsafeMutableRawPointer, pages: UnsafeMutableRawPointer, of controller: NSObject,
+                          open: [[String]], resultType: UnsafeRawPointer, again: () -> Void) {
         _ = changes.count
-        let all = Value(sectionsType!, at: sections, in: controller), list = all.elements
+        let shown = Value(array(of: pageType!), at: pages, in: controller), all = Value(sectionsType!, at: sections, in: controller)
+        let canRepeat = resultType == unsafeBitCast(Void.self as Any.Type, to: UnsafeRawPointer.self)  // nothing to clean up in between
+        if canRepeat { Search.show(open, in: shown, sidebar: all, of: controller, again: again) }
+
+        let list = all.elements
         guard let items = list.last?["items"], let template = items.elements.last else { return }
         let item = Value(copying: template), id = item["page"]!
         id["path"]!.set(path)
@@ -105,34 +132,35 @@ private struct ButtonValue { var title: String; var destructive = false; var act
         items.set(elements: items.elements + [item])
         all.set(elements: list)
 
-        guard open else { return }
-        let shown = Value(array(of: pageType!), at: pages, in: controller)
-        guard let first = shown.elements.first, let page = page(like: first, id: id) else { return }
+        guard open.first == path, let first = shown.elements.first, let page = page(like: first) else { return }
         shown.set(elements: [page])
         stack(of: controller).set(elements: [id])
     }
 
+    /// The Tweaks page.
+    static func page(like template: Value) -> Value? { page(like: template, path: path, title: title, icon: Icons.page, cards: cards) }
+
     /// Without one if this Radian can't show an image there.
-    private static func setIcon(_ name: String?, of value: Value) {
+    static func setIcon(_ name: String?, of value: Value) {
         guard let icon = value["icon"] else { return }
         icon.clear()
         if let name, let type = Layout.wrapped(icon.type), Layout.enumCase("box", of: type)?.type == String.self { icon.set(case: "box", name) }
     }
 
     /// A copy without anything that can be left out.
-    private static func blank(_ template: Value) -> Value {
+    static func blank(_ template: Value) -> Value {
         let value = Value(copying: template)
         for field in Layout.fields(ofStruct: value.type) { value[field.name]!.clear() }
         return value
     }
 
-    private static func page(like template: Value, id: Value) -> Value? {
+    static func page(like template: Value, path: [String], title: String, icon: String?, cards: [Card] = []) -> Value? {
         guard let section = template["sections"]!.elements.first(where: { !$0["rows"]!.elements.isEmpty }) else { return nil }
         let row = section["rows"]!.elements[0], page = blank(template)
-        page["id"]!.set(id)
+        page["id"]!["path"]!.set(path)
         page["title"]!.set(title)
         page["isLoading"]!.set(false)
-        setIcon(Icons.page, of: page)
+        setIcon(icon, of: page)
         page["sections"]!.set(elements: cards.map { card in
             let value = blank(section)
             value["id"]!.set(card.id)
@@ -144,7 +172,7 @@ private struct ButtonValue { var title: String; var destructive = false; var act
         return page
     }
 
-    private static func make(_ row: Row, like template: Value) -> Value {
+    static func make(_ row: Row, like template: Value) -> Value {
         let value = blank(template), control = value["control"]!
         value["id"]!.set(row.id)
         value["title"]!.set(row.title)
@@ -155,6 +183,8 @@ private struct ButtonValue { var title: String; var destructive = false; var act
         case .toggle(let isOn, let set): control.set(case: "toggle", ToggleValue(isOn: isOn, set: set))
         case .button(let title, let action): control.set(case: "button", ButtonValue(title: title, action: action))
         case .value(let text): control.set(case: "value", text)
+        case .link(let page): control.set(case: "link", LinkValue(page: page))
+        case .none: control.set(case: "none")
         }
         return value
     }

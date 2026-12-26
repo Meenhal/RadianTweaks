@@ -57,9 +57,14 @@ void RTApplySaved(void) {
     RTPostStateChanged();
 }
 
+RTPatch *RTPatchNamed(NSString *key) {
+    for (NSInteger i = 0; i < RTPatchCount; i++) if ([RTPatches[i]->key isEqual:key]) return RTPatches[i];
+    return NULL;
+}
+
 BOOL RTSwitchWorks(RTPatch *patch) {
-    for (NSInteger i = 0; patch->partOf && i < RTPatchCount; i++) if ([RTPatches[i]->key isEqual:patch->partOf]) return RTSavedOn(RTPatches[i]);
-    return YES;
+    RTPatch *whole = patch->partOf ? RTPatchNamed(patch->partOf) : NULL;
+    return !whole || RTSavedOn(whole);
 }
 
 BOOL RTSavedOn(RTPatch *patch) { return [RTDefaults() objectForKey:patch->key] ? [RTDefaults() boolForKey:patch->key] : patch->onByDefault; }

@@ -1,6 +1,6 @@
 // Radian works out what its settings window shows inside withObservationTracking, from Apple's
 // Observation library, so that it can draw it again when something changes. RadianTweaks takes
-// the place of that function for Radian's own calls, and adds the Tweaks page to the result.
+// the place of that function for Radian's own calls, and adds its own pages to the result.
 #import "Settings/Settings.h"
 #import "RadianTweaks-Swift.h"
 #import <Carbon/Carbon.h>
@@ -25,6 +25,7 @@ typedef struct {
     void **context;
     void **arrays[2];  // Radian's variables for the sidebar's sections and the open pages
     void *controller;
+    const void *type;  // of its result
 } Render;
 
 extern const char Empty __asm__("__swiftEmptyArrayStorage");
@@ -60,7 +61,7 @@ static BOOL IsRender(void **context, Render *render) {
 static SWIFT void Apply(RESULT void *result, CONTEXT void *context) {
     Render *render = context;
     NSObject *controller = (__bridge NSObject *)render->controller;
-    BOOL open = [RTPage isOpenIn:controller];
+    NSArray *open = [RTPage openPagesIn:controller];
     render->apply(result, render->context);
     void *sections = NULL, *pages = NULL;
     for (int i = 0; i < 2; i++) {
@@ -68,11 +69,11 @@ static SWIFT void Apply(RESULT void *result, CONTEXT void *context) {
         if (class == RTPage.sectionsStorage) sections = render->arrays[i];
         if (class == RTPage.pagesStorage) pages = render->arrays[i];
     }
-    if (sections && pages) [RTPage addToSections:sections pages:pages of:controller open:open];
+    if (sections && pages) [RTPage addToSections:sections pages:pages of:controller open:open resultType:render->type again:^{ render->apply(result, render->context); }];
 }
 
 static SWIFT void TrackHook(RESULT void *result, Body apply, void *context, const void *onChange, const void *onChangeContext, const void *type) {
-    Render render = { apply, context, {}, NULL };
+    Render render = { apply, context, {}, NULL, type };
     if (IsRender(context, &render)) Track(result, Apply, &render, onChange, onChangeContext, type);
     else Track(result, apply, context, onChange, onChangeContext, type);
 }

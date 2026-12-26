@@ -56,11 +56,12 @@ static void Film(NSView *root, NSMutableString *out) {
         void (^__block __weak weak)(NSView *);
         weak = visit = ^(NSView *view) {
             NSString *name = NSStringFromClass(view.class);
-            for (NSString *moving in @[ @"SidebarSelector", @"SettingsPageView", @"SettingsSectionView", @"SettingsCrumbView", @"SidebarAddTabRow", @"SidebarTabRowView", @"SelectorGlass" ]) {
+            for (NSString *moving in @[ @"SidebarSelector", @"SettingsPageView", @"SettingsSectionView", @"SettingsCrumbView", @"SidebarAddTabRow", @"SidebarTabRowView", @"SelectorGlass", @"SearchField" ]) {
                 CALayer *layer = view.layer.presentationLayer;
                 if ([name hasSuffix:moving] && !view.hiddenOrHasHiddenAncestor)
                     [out appendFormat:@" %@(%.0f,%.0f a%.2f s%.2f)", [moving substringFromIndex:[moving hasPrefix:@"Settings"] ? 8 : 0], layer.frame.origin.x, layer.frame.origin.y, layer.opacity, layer.transform.m11];
             }
+            if ([view isKindOfClass:NSClipView.class] && NSWidth(view.frame) < 300) [out appendFormat:@" rows(%.1f)", -view.layer.presentationLayer.bounds.origin.y + view.subviews.firstObject.layer.presentationLayer.affineTransform.ty];
             for (NSView *sub in view.subviews) weak(sub);
         };
         visit(root);
@@ -112,11 +113,24 @@ static NSPoint PlaceNamed(NSString *place) {
     return NSZeroPoint;
 }
 
-static void Click(NSString *place) {
-    NSPoint point = PlaceNamed(place);
+static void ClickAt(NSWindow *window, NSPoint point) {
     for (NSNumber *type in @[ @(NSEventTypeLeftMouseDown), @(NSEventTypeLeftMouseUp) ])
         [NSApp postEvent:[NSEvent mouseEventWithType:type.unsignedIntegerValue location:point modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime
-            windowNumber:BrowserWindow().windowNumber context:nil eventNumber:0 clickCount:1 pressure:1] atStart:NO];
+            windowNumber:window.windowNumber context:nil eventNumber:0 clickCount:1 pressure:1] atStart:NO];
+}
+
+static void Click(NSString *place) { ClickAt(BrowserWindow(), PlaceNamed(place)); }
+
+/// Types into Settings as a keyboard would. One character with "cmd-" in front is a shortcut.
+static void Type(NSWindow *window, NSString *text) {
+    BOOL command = [text hasPrefix:@"cmd-"];
+    if (command) text = [text substringFromIndex:4];
+    for (NSUInteger i = 0; i < text.length; i++) {
+        NSString *key = [text substringWithRange:NSMakeRange(i, 1)];
+        NSEvent *event = [NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:command ? NSEventModifierFlagCommand : 0 timestamp:NSProcessInfo.processInfo.systemUptime
+            windowNumber:window.windowNumber context:nil characters:key charactersIgnoringModifiers:key isARepeat:NO keyCode:[key isEqual:@"\r"] ? 36 : [key isEqual:@"\x1b"] ? 53 : [key isEqual:@"\x7f"] ? 51 : 0];
+        if (command) [window performKeyEquivalent:event]; else [window sendEvent:event];
+    }
 }
 
 /// From one place to the next, "a>b>c", and lets go at the last one.
@@ -182,6 +196,12 @@ __attribute__((constructor)) static void Inspect(void) {
         else if ([names.firstObject isEqual:@"window:close"]) [window close];
         else if ([names.firstObject isEqual:@"browser:close"]) [BrowserWindow() close];
         else if ([names.firstObject hasPrefix:@"click:"]) Click([names.firstObject substringFromIndex:6]);
+        else if ([names.firstObject hasPrefix:@"tap:"]) {
+            NSPoint point = NSPointFromString([NSString stringWithFormat:@"{%@}", [names.firstObject substringFromIndex:4]]);
+            ClickAt(window, NSMakePoint(point.x, NSHeight(window.frame) - point.y));
+        } else if ([names.firstObject hasPrefix:@"type:"]) Type(window, [names.firstObject substringFromIndex:5]);
+        else if ([names.firstObject isEqual:@"key:return"]) Type(window, @"\r");
+        else if ([names.firstObject isEqual:@"key:escape"]) Type(window, @"\x1b");
         else if ([names.firstObject hasPrefix:@"drag:"]) Drag([names.firstObject substringFromIndex:5]);
         else if ([names.firstObject isEqual:@"tabs"]) {
             [problems appendString:@"TABS"];

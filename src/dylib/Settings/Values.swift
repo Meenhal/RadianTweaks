@@ -43,8 +43,17 @@ enum Layout {
         }
     }
 
+    private static var known: [ObjectIdentifier: [Field]] = [:]  // looking them up takes a while
+
     /// Stored properties of a struct. Empty for anything else.
     static func fields(ofStruct type: Any.Type) -> [Field] {
+        if let fields = known[ObjectIdentifier(type)] { return fields }
+        let fields = read(fieldsOf: type)
+        known[ObjectIdentifier(type)] = fields
+        return fields
+    }
+
+    private static func read(fieldsOf type: Any.Type) -> [Field] {
         let metadata = pointer(type)
         guard metadata.load(as: Int.self) == 0x200 else { return [] }
         let descriptor = metadata.load(fromByteOffset: 8, as: UnsafeRawPointer.self)
@@ -65,19 +74,49 @@ enum Layout {
         return fields
     }
 
-    /// The number of an enum's case, and the type of its value if it has one.
-    static func enumCase(_ name: String, of type: Any.Type) -> (tag: UInt32, type: Any.Type?)? {
+    private static var knownCases: [ObjectIdentifier: [(name: String, type: Any.Type?)]] = [:]
+
+    /// An enum's cases in the order of their numbers, with the type of the value for those that have one. Empty for anything else.
+    static func cases(of type: Any.Type) -> [(name: String, type: Any.Type?)] {
+        if let cases = knownCases[ObjectIdentifier(type)] { return cases }
         let metadata = pointer(type)
-        guard metadata.load(as: Int.self) == 0x201 else { return nil }
-        let cases = records(metadata.load(fromByteOffset: 8, as: UnsafeRawPointer.self))
+        let cases = metadata.load(as: Int.self) == 0x201 ? records(metadata.load(fromByteOffset: 8, as: UnsafeRawPointer.self)) : []
+        knownCases[ObjectIdentifier(type)] = cases
+        return cases
+    }
+
+    static func enumCase(_ name: String, of type: Any.Type) -> (tag: UInt32, type: Any.Type?)? {
+        let cases = cases(of: type)
         return cases.firstIndex { $0.name == name }.map { (UInt32($0), cases[$0].type) }
+    }
+
+    // Every type has a table of functions, and those of enums end with the three for their cases.
+    private static func enumFunction<T>(_ index: Int, of type: Any.Type, as: T.Type) -> T {
+        (pointer(type) - 8).load(as: UnsafeRawPointer.self).load(fromByteOffset: index * 8, as: T.self)
+    }
+
+    static func tag(of memory: UnsafeRawPointer, type: Any.Type) -> UInt32 {
+        typealias Get = @convention(c) (UnsafeRawPointer, UnsafeRawPointer) -> UInt32
+        return enumFunction(11, of: type, as: Get.self)(memory, pointer(type))
+    }
+
+    /// Leaves only the case's value in the memory.
+    static func removeTag(of memory: UnsafeMutableRawPointer, type: Any.Type) {
+        typealias Project = @convention(c) (UnsafeMutableRawPointer, UnsafeRawPointer) -> Void
+        enumFunction(12, of: type, as: Project.self)(memory, pointer(type))
     }
 
     /// Marks memory that already holds a case's value as being that case.
     static func setTag(_ tag: UInt32, of memory: UnsafeMutableRawPointer, type: Any.Type) {
-        let metadata = pointer(type), witnesses = (metadata - 8).load(as: UnsafeRawPointer.self)
         typealias Inject = @convention(c) (UnsafeMutableRawPointer, UInt32, UnsafeRawPointer) -> Void
-        witnesses.load(fromByteOffset: 13 * 8, as: Inject.self)(memory, tag, metadata)
+        enumFunction(13, of: type, as: Inject.self)(memory, tag, pointer(type))
+    }
+
+    static func element(_ index: Int, ofTuple type: Any.Type) -> (type: Any.Type, offset: Int)? {
+        let metadata = pointer(type)
+        guard metadata.load(as: Int.self) == 0x301, index < metadata.load(fromByteOffset: 8, as: Int.self) else { return nil }
+        let element = metadata + 24 + index * 16
+        return (element.load(as: Any.Type.self), element.load(fromByteOffset: 8, as: Int.self))
     }
 
     static func wrapped(_ type: Any.Type) -> Any.Type? {
@@ -101,6 +140,9 @@ final class Value {
     init(_ type: Any.Type, at memory: UnsafeMutableRawPointer, in owner: AnyObject) {
         (self.type, self.memory, self.owner) = (type, memory, owner)
     }
+
+    /// Takes over a value and its memory.
+    private init(taking memory: UnsafeMutableRawPointer, _ type: Any.Type) { (self.type, self.memory, owner) = (type, memory, nil) }
 
     init(copying other: Value) {
         func copy<T>(_: T.Type) -> UnsafeMutableRawPointer {
@@ -194,4 +236,38 @@ final class Value {
         }
         _openExistential(type, do: assign)
     }
+
+    /// Sets an enum to a case without a value.
+    func set(case name: String) {
+        guard let (tag, value) = Layout.enumCase(name, of: type), value == nil else { return }
+        func assign<E>(_: E.Type) {
+            let new = UnsafeMutablePointer<E>.allocate(capacity: 1)
+            memset(new, 0, MemoryLayout<E>.size)
+            Layout.setTag(tag, of: new, type: E.self)
+            memory.assumingMemoryBound(to: E.self).pointee = new.move()
+            new.deallocate()
+        }
+        _openExistential(type, do: assign)
+    }
+
+    /// The name of an enum's case.
+    var caseName: String? {
+        let cases = Layout.cases(of: type)
+        return cases.isEmpty ? nil : cases[Int(Layout.tag(of: memory, type: type))].name
+    }
+
+    /// What an enum holds, if it's this case.
+    subscript(case name: String) -> Value? {
+        guard caseName == name, let value = Layout.enumCase(name, of: type)?.type else { return nil }
+        func copy<E>(_: E.Type) -> Value {
+            let new = UnsafeMutablePointer<E>.allocate(capacity: 1)
+            new.initialize(to: memory.assumingMemoryBound(to: E.self).pointee)
+            Layout.removeTag(of: new, type: E.self)
+            return Value(taking: new, value)
+        }
+        return _openExistential(type, do: copy)
+    }
+
+    /// Part of a tuple.
+    subscript(index: Int) -> Value? { Layout.element(index, ofTuple: type).map { Value($0.type, at: memory + $0.offset, in: self) } }
 }
