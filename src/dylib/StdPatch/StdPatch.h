@@ -93,6 +93,12 @@ BOOL RTReplaceFunction(const char *name, void *replacement, void *original);
 /// Reads a Swift property. Nil or NO if it's gone, or doesn't hold an object.
 id RTObject(id object, const char *property);
 BOOL RTBool(id object, const char *property);
+/// Writes a Swift Bool without telling the views that read it. Put it back before they draw.
+void RTSetBool(id object, const char *property, BOOL value);
+
+/// If Radian itself called a hook. macOS asks views the same questions.
+BOOL RTIsRadian(void *caller);
+#define RT_CALLED_BY_RADIAN RTIsRadian(__builtin_return_address(0))
 
 /// Every view of a class, in all windows.
 NSArray<NSView *> *RTViews(const char *className);
