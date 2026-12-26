@@ -25,6 +25,8 @@ static void DumpView(NSView *view, int depth, NSMutableString *out) {
     NSString *name = NSStringFromClass(view.class);
     if ([name containsString:@"Pocket"] || [name containsString:@"PreviewStage"]) return;
     [out appendFormat:@"%*s%@ %@%@", depth * 2, "", name, NSStringFromRect(view.frame), view.hidden ? @" hidden" : @""];
+    if (view.accessibilityLabel.length) [out appendFormat:@" label='%@'", view.accessibilityLabel];
+    if (view.toolTip) [out appendFormat:@" tip='%@'", view.toolTip];
     if ([view isKindOfClass:NSTextField.class]) {
         NSTextField *text = (NSTextField *)view;
         __block NSString *color;

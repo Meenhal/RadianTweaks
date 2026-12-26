@@ -1,10 +1,12 @@
 // Only for scripts/inspect. Opens Settings, presses controls by name, then writes the view tree to a file.
 //   RT_DUMP   output file
 //   RT_LIGHT  set for light mode
+//   RT_MODIFIED  shows the warning that Radian is modified, which the test copy never does by itself
 //   RT_STEPS  names to press in order, separated by "|". key:up and key:down press an arrow key.
-//             window:close closes Settings, which then opens again. appearance switches light and dark.
+//             open:<url> opens a page. window:close closes Settings, which then opens again. appearance switches light and dark.
 #import "DevTools/DevTools.h"
 #import "SafeMode/SafeMode.h"
+#import "StdPatch/Environment.h"
 
 static NSString *TextIn(NSView *view) {
     for (NSView *sub in view.subviews)
@@ -69,6 +71,7 @@ static void Finish(NSString *path) {
 __attribute__((constructor)) static void Inspect(void) {
     const char *file = getenv("RT_DUMP"), *steps = getenv("RT_STEPS");
     if (!file) return;
+    if (getenv("RT_MODIFIED")) RTChangeEnvironment(RTRadianShowsModified, ^BOOL(BOOL modified) { return YES; });
     NSString *path = @(file);
     problems = [NSMutableString string];
     NSMutableArray *names = [NSMutableArray array];
@@ -94,6 +97,8 @@ __attribute__((constructor)) static void Inspect(void) {
         if ([names.firstObject hasPrefix:@"shot:"])
             [[NSString stringWithFormat:@"%ld %@\n", window.windowNumber, [names.firstObject substringFromIndex:5]] writeToFile:shot atomically:YES encoding:NSUTF8StringEncoding error:nil];
         else if ([names.firstObject isEqual:@"window:close"]) [window close];
+        else if ([names.firstObject hasPrefix:@"open:"])
+            [NSApp.delegate application:NSApp openURLs:@[ [NSURL URLWithString:[names.firstObject substringFromIndex:5]] ]];
         else if ([names.firstObject hasPrefix:@"scroll:"]) Scroll(window.contentView, [[names.firstObject substringFromIndex:7] doubleValue]);
         else if ([names.firstObject hasPrefix:@"film:"]) {
             Press(window.contentView, [names.firstObject substringFromIndex:5]);
@@ -109,7 +114,7 @@ __attribute__((constructor)) static void Inspect(void) {
                 timestamp:NSProcessInfo.processInfo.systemUptime windowNumber:window.windowNumber context:nil characters:text charactersIgnoringModifiers:text
                 isARepeat:NO keyCode:key == NSUpArrowFunctionKey ? 126 : 125]];
         } else if (!Press(window.contentView, names.firstObject)) [problems appendFormat:@"RT: nothing called %@\n", names.firstObject];
-        wait = [names.firstObject hasPrefix:@"film:"] ? 5 : 2;
+        wait = [names.firstObject hasPrefix:@"open:"] ? 12 : [names.firstObject hasPrefix:@"film:"] ? 5 : 2;
         [names removeObjectAtIndex:0];
     }];
 }

@@ -31,7 +31,7 @@ void RTSetPatch(RTPatch *patch, BOOL on) {
     if (on && ![sInstalled containsObject:patch->key]) {
         [sInstalled addObject:patch->key];
         if (patch->hides) RTInstallHide(patch);
-        if (patch->install) patch->install();
+        if (patch->install) patch->install(patch);
     }
     if (patch->hides) RTApplyHide(patch);
     if (patch->apply) patch->apply(patch);
@@ -83,6 +83,7 @@ void RTInstallPatches(void) {
         RTPatch *patch = RTPatches[i];
         if (patch->hides && !RTClass(patch->hides)) patch->unavailable = YES;
         for (const char *const *name = patch->classes; name && *name; name++) if (!RTClass(*name)) patch->unavailable = YES;
+        if (patch->available && !patch->available()) patch->unavailable = YES;
         if (patch->unavailable) RTLog(@"%@ needs an update for this version of Radian", patch->key);
     }
     RTApplySaved();

@@ -3,6 +3,7 @@
 # Opens Settings in the test copy, presses each step by name, then saves build/test/<name>.png
 # (Settings), <name>-browser.png and <name>.txt (every view).
 #   shot:<file>     saves build/test/<file>.png at that point
+#   open:<url>      opens a page
 #   film:<row>      switches to a row and records the animation
 #   key:up key:down window:close appearance scroll:<points>
 # KEEP=1 keeps the switches from the last time.
