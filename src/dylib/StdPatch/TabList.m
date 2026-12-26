@@ -223,7 +223,8 @@ static void Follow(NSView *list) {
 static void FollowSoon(NSView *list) {
     static NSHashTable *lists;
     static CFRunLoopObserverRef observer;
-    if (!sLowered) return;
+    // Radian also takes the tabs out of a list while deleting it, and a weak reference to it then would crash.
+    if (!sLowered || !list.superview) return;
     if (!observer) {
         lists = [NSHashTable weakObjectsHashTable];
         // Core Animation draws at 2000000.

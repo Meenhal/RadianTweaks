@@ -4,7 +4,7 @@
 //   RT_STEPS  names to press in order, separated by "|". key:up and key:down press an arrow key.
 //             click:<place> clicks in the browser window, film:<name or url> records what that moves. open:<urls> opens pages. menu:<title> chooses a menu item. drag:A>B drags tab A to tab B, or use a
 //             place like C+10 or 80,200. tabs writes down their order.
-//             window:close closes Settings, which then opens again. appearance switches light and dark.
+//             browser:close closes the browser window in front. window:close closes Settings, which then opens again. appearance switches light and dark.
 #import "DevTools/DevTools.h"
 #import "SafeMode/SafeMode.h"
 
@@ -180,6 +180,7 @@ __attribute__((constructor)) static void Inspect(void) {
         if ([names.firstObject hasPrefix:@"shot:"])
             [[NSString stringWithFormat:@"%ld %@\n", window.windowNumber, [names.firstObject substringFromIndex:5]] writeToFile:shot atomically:YES encoding:NSUTF8StringEncoding error:nil];
         else if ([names.firstObject isEqual:@"window:close"]) [window close];
+        else if ([names.firstObject isEqual:@"browser:close"]) [BrowserWindow() close];
         else if ([names.firstObject hasPrefix:@"click:"]) Click([names.firstObject substringFromIndex:6]);
         else if ([names.firstObject hasPrefix:@"drag:"]) Drag([names.firstObject substringFromIndex:5]);
         else if ([names.firstObject isEqual:@"tabs"]) {

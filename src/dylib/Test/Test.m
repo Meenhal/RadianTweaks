@@ -40,8 +40,30 @@ static void Finish(NSString *path, NSMutableArray *problems, NSUInteger scenario
     [[NSJSONSerialization dataWithJSONObject:report options:0 error:nil] writeToFile:path atomically:YES];
 }
 
+/// Opens a second window and closes it, with every tweak on. Tweaks mustn't hold on to views that Radian is deleting.
+static void CloseWindow(NSMutableArray *problems, void (^then)(void)) {
+    NSArray<NSWindow *> *before = NSApp.windows;
+    for (NSInteger i = 0; i < RTPatchCount; i++) RTSetPatch(RTPatches[i], YES);
+    for (NSMenuItem *top in NSApp.mainMenu.itemArray)
+        for (NSMenuItem *item in top.submenu.itemArray)
+            if ([item.keyEquivalent isEqual:@"n"] && item.keyEquivalentModifierMask == NSEventModifierFlagCommand) [NSApp sendAction:item.action to:item.target from:item];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+        __weak NSView *list;
+        @autoreleasepool {
+            for (NSView *view in RTViews(RTRadianTabListContent)) if (![before containsObject:view.window]) list = view;
+            if (!list) [problems addObject:@"couldn't open a second window"];
+            Check(problems);
+            [list.window close];
+        }
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+            if (list) [problems addObject:@"a closed window's tabs are still in memory"];
+            then();
+        });
+    });
+}
+
 static void Next(NSArray<NSSet<NSNumber *> *> *scenarios, NSUInteger index, NSMutableArray *problems, NSString *path) {
-    if (index == scenarios.count) return Finish(path, problems, scenarios.count);
+    if (index == scenarios.count) return CloseWindow(problems, ^{ Finish(path, problems, scenarios.count); });
     for (NSInteger i = 0; i < RTPatchCount; i++) RTSetPatch(RTPatches[i], [scenarios[index] containsObject:@(i)]);
     for (NSWindow *window in NSApp.windows) window.contentView.needsLayout = YES;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 200 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{

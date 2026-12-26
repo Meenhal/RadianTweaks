@@ -6,6 +6,7 @@
 #   click:<x>,<y>   clicks in the browser window
 #   open:<urls>     opens pages
 #   film:<row>      switches to a row and records the animation
+#   browser:close   closes the browser window
 #   key:up key:down window:close appearance scroll:<points>
 #   menu:<title>    chooses a menu item
 #   drag:A>C+10     drags tab A to 10 points below the middle of tab C
