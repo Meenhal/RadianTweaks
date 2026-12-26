@@ -121,6 +121,10 @@ RT_PATCH(Passkeys) {
     .title = @"Passkeys",
     .detail = @"Sign in with passkeys from Apple Passwords. A small Safari window asks for them.",
     .section = @"Websites",
+    .color = RTColorGreen,
+    .glyph = @"<g fill='white' stroke='none'><circle cx='17' cy='14.5' r='6.5'/>"
+              "<path d='M17 23.5C23 23.5 26 26.5 27 30.5V33C27 34.7 25.7 36 24 36H9C7.3 36 6 34.7 6 33V32C6 27.5 10.5 23.5 17 23.5Z'/></g>"
+              "<circle cx='33' cy='17.5' r='4'/><path d='M33 21.5V34.5M33 28.5H36.5M33 34.5H36.5'/>",
     .available = Available,
     .install = Install,
     .apply = Apply,

@@ -102,7 +102,8 @@ BOOL RTWriteManifest(NSString *path) {
     NSMutableArray *patches = [NSMutableArray array];
     for (NSInteger i = 0; i < RTPatchCount; i++) {
         RTPatch *patch = RTPatches[i];
-        [patches addObject:@{ @"key" : patch->key, @"title" : patch->title, @"detail" : patch->detail ?: @"", @"section" : patch->section, @"onByDefault" : @(patch->onByDefault) }];
+        [patches addObject:@{ @"key" : patch->key, @"title" : patch->title, @"detail" : patch->detail ?: @"", @"section" : patch->section, @"onByDefault" : @(patch->onByDefault),
+            @"partOf" : patch->partOf ?: @"", @"glyph" : patch->glyph ?: @"" }];
     }
     NSData *data = [NSJSONSerialization dataWithJSONObject:@{ @"patches" : patches } options:NSJSONWritingPrettyPrinted | NSJSONWritingSortedKeys error:nil];
     return [data writeToFile:path atomically:YES];

@@ -80,17 +80,6 @@ enum Layout {
         witnesses.load(fromByteOffset: 13 * 8, as: Inject.self)(memory, tag, metadata)
     }
 
-    /// Whether values of the type are only bytes, with nothing to retain or release.
-    static func isPlain(_ type: Any.Type) -> Bool {
-        let witnesses = (pointer(type) - 8).load(as: UnsafeRawPointer.self)
-        return witnesses.load(fromByteOffset: 80, as: UInt32.self) & 0x10000 == 0
-    }
-
-    static func size(_ type: Any.Type) -> Int {
-        func size<T>(_: T.Type) -> Int { MemoryLayout<T>.size }
-        return _openExistential(type, do: size)
-    }
-
     static func wrapped(_ type: Any.Type) -> Any.Type? {
         let metadata = pointer(type)
         return metadata.load(as: Int.self) == 0x202 ? metadata.load(fromByteOffset: 16, as: Any.Type.self) : nil

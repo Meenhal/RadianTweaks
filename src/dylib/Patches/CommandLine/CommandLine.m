@@ -76,6 +76,8 @@ RT_PATCH(CommandLine) {
     .title = @"Command Line",
     .detail = @"Let agents and scripts on this Mac use Radian with the radian command. They can see and change any page you’re signed in to.",
     .section = @"Agents",
+    .color = RTColorGray,
+    .glyph = @"<rect x='7.5' y='10.5' width='29' height='23' rx='7'/><path d='M14 18L18 22L14 26M22.5 26H28.5'/>",
     .classes = RTClasses("CEFSession"),
     .install = Install,
     .apply = Apply,

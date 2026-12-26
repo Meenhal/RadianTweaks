@@ -18,6 +18,8 @@ RT_PATCH($name) {
     .title = @"TODO",
     .detail = @"TODO",
     .section = @"Sidebar",
+    .color = RTColorBlue,
+    .glyph = @"TODO",
     .hides = "TODO",
 };
 PATCH

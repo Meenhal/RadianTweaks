@@ -12,7 +12,7 @@ private struct Row {
         case button(String, action: () -> Void)
         case value(String)
     }
-    var id: String, title: String, info: String? = nil, isEnabled = true
+    var id: String, title: String, info: String? = nil, isEnabled = true, icon: String? = nil
     var control: Control
 }
 
@@ -33,8 +33,6 @@ private struct ButtonValue { var title: String; var destructive = false; var act
 
 @objc(RTPage) final class Page: NSObject {
     private static let path = ["radianTweaks"], title = "Tweaks"
-    /// One of the icons Radian draws for its settings, on a colored tile.
-    private static let symbol = "browserDevelopment"
     private static let changes = Changes()
 
     // MARK: Radian's types
@@ -62,10 +60,6 @@ private struct ButtonValue { var title: String; var destructive = false; var act
               has(section, ["id": String.self, "header": String?.self, "footer": String?.self]),
               has(row, ["id": String.self, "title": String.self, "info": String?.self, "isEnabled": Bool.self]),
               type("stack", in: property("navigation", of: RTRadianSettingsController)).flatMap(Layout.element) == id else { return false }
-
-        guard let optionalIcon = type("icon", in: item), type("icon", in: pageType) == optionalIcon, let icon = Layout.wrapped(optionalIcon),
-              let symbols = Layout.enumCase("settings", of: icon)?.type, Layout.size(symbols) == 1, Layout.isPlain(symbols),
-              Layout.enumCase(symbol, of: symbols) != nil else { return false }
 
         guard let control = type("control", in: row) else { return false }
         return Layout.enumCase("toggle", of: control)?.type == (Bool, set: (Bool) -> Void).self
@@ -107,7 +101,7 @@ private struct ButtonValue { var title: String; var destructive = false; var act
         let item = Value(copying: template), id = item["page"]!
         id["path"]!.set(path)
         item["title"]!.set(title)
-        setIcon(item["icon"]!)
+        setIcon(Icons.page, of: item)
         items.set(elements: items.elements + [item])
         all.set(elements: list)
 
@@ -118,9 +112,11 @@ private struct ButtonValue { var title: String; var destructive = false; var act
         stack(of: controller).set(elements: [id])
     }
 
-    private static func setIcon(_ icon: Value) {
-        let symbols = Layout.enumCase("settings", of: Layout.wrapped(icon.type)!)!.type!
-        icon.set(case: "settings", UInt8(Layout.enumCase(symbol, of: symbols)!.tag))
+    /// Without one if this Radian can't show an image there.
+    private static func setIcon(_ name: String?, of value: Value) {
+        guard let icon = value["icon"] else { return }
+        icon.clear()
+        if let name, let type = Layout.wrapped(icon.type), Layout.enumCase("box", of: type)?.type == String.self { icon.set(case: "box", name) }
     }
 
     /// A copy without anything that can be left out.
@@ -136,7 +132,7 @@ private struct ButtonValue { var title: String; var destructive = false; var act
         page["id"]!.set(id)
         page["title"]!.set(title)
         page["isLoading"]!.set(false)
-        setIcon(page["icon"]!)
+        setIcon(Icons.page, of: page)
         page["sections"]!.set(elements: cards.map { card in
             let value = blank(section)
             value["id"]!.set(card.id)
@@ -154,6 +150,7 @@ private struct ButtonValue { var title: String; var destructive = false; var act
         value["title"]!.set(row.title)
         value["info"]!.set(row.info)
         value["isEnabled"]!.set(row.isEnabled)
+        setIcon(row.icon, of: value)
         switch row.control {
         case .toggle(let isOn, let set): control.set(case: "toggle", ToggleValue(isOn: isOn, set: set))
         case .button(let title, let action): control.set(case: "button", ButtonValue(title: title, action: action))
@@ -170,7 +167,7 @@ private struct ButtonValue { var title: String; var destructive = false; var act
             : Card(id: "main", rows: [Row(id: "main", title: "Enable Tweaks", control: .toggle(isOn: !RTPaused()) { RTSetPaused(!$0) })])]
         for patch in UnsafeBufferPointer(start: RTPatches, count: RTPatchCount).compactMap({ $0 }) {
             let section = RTPatchSection(patch)!
-            let row = Row(id: RTPatchKey(patch), title: RTPatchTitle(patch), info: RTPatchDetail(patch), isEnabled: running && RTSwitchWorks(patch),
+            let row = Row(id: RTPatchKey(patch), title: RTPatchTitle(patch), info: RTPatchDetail(patch), isEnabled: running && RTSwitchWorks(patch), icon: Icons.icon(of: patch),
                           control: RTPatchUnavailable(patch) ? .value("Needs an update") : .toggle(isOn: RTSavedOn(patch)) { RTSavePatch(patch, $0) })
             if cards.last?.header == section { cards[cards.count - 1].rows.append(row) } else { cards.append(Card(id: section, header: section, rows: [row])) }
         }

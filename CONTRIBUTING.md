@@ -25,7 +25,8 @@ The design follows [DiaTweaks](https://github.com/JaceThings/DiaTweaks). It has 
 `make patch NAME=HideFooButton` starts one in `src/dylib/Patches`. It then has a switch in Settings, a place in `radiantweaks list` and in the tests.
 
 - To hide something, set `.hides` to its view class. To find that, run `defaults write com.radiantweaks devTools -bool YES`, reopen Radian and choose **Help > RadianTweaks: Copy View Tree**.
-- For an option of another tweak, set `.partOf` to that tweak's key.
+- Give it an icon in the style of Radian's own. `.color` goes by topic, and `.glyph` is SVG on a 44 by 44 grid: white 3 wide rounded lines, at least 6 from the edge, with less important parts at 50 to 60% opacity. `Settings/Icons.swift` draws the rest. `scripts/inspect icons Tweaks` takes a picture of the page.
+- For an option of another tweak, set `.partOf` to that tweak's key. Options have no icon, like Radian's.
 - For anything else, add hooks with `RTHook` in `.install`, change open windows in `.apply`, and list the classes it needs in `.classes`. If it needs something that isn't a class, check for that in `.available`. Give it a `.verify` that looks at Radian's views, not at your own hooks.
 - To change a value Radian passes to its SwiftUI views, use `RTChangeEnvironment`. `Updates.m` does. To replace a macOS function Radian calls, use `RTReplaceFunction`.
 - To run a script in web pages, use `RTInstallPageScript`. `Passkeys` does. Pages can send it anything, so check what arrives, and ask `findOrigin:` which site it's from. Never send `Runtime.enable`: sites can tell, and some captchas turn people away for it.

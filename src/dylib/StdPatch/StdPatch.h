@@ -5,11 +5,25 @@
 
 #pragma mark Tweaks
 
+/// The colors of Radian's settings icons, and what it uses them for.
+typedef NS_ENUM(NSInteger, RTColor) {
+    RTColorGray,      // shortcuts and tools
+    RTColorBlue,      // the window and sidebar
+    RTColorDeepBlue,  // privacy and updates
+    RTColorIndigo,    // tabs and downloads
+    RTColorPink,      // search and the command bar
+    RTColorOrange,    // extensions
+    RTColorYellow,    // links
+    RTColorGreen,     // websites and profiles
+};
+
 typedef struct RTPatch RTPatch;
 struct RTPatch {
     __unsafe_unretained NSString *key;      // saved in people's settings, so never rename it
     int order;                              // where it's listed; the first tweak of a section places the section
     __unsafe_unretained NSString *title, *detail, *section;
+    RTColor color;                          // of its icon
+    __unsafe_unretained NSString *glyph;    // what's on that: SVG on a 44 by 44 grid, drawn with white 3 wide lines. Options have none.
     __unsafe_unretained NSString *partOf;   // the key of the tweak it's an option of. Its switch is off limits while that's off.
     BOOL onByDefault;                       // on for people who haven't touched its switch
     const char *const *classes;             // what it needs from Radian. Without them it's off and unavailable.

@@ -9,6 +9,8 @@ RT_PATCH(LowerAddTabButton) {
     .title = @"Add Tab Button at the Bottom",
     .detail = @"Put the Add Tab button below your tabs.",
     .section = @"Sidebar",
+    .color = RTColorBlue,
+    .glyph = @"<path stroke-width='6' opacity='0.55' d='M11 11H33M11 20H33'/><path d='M22 26.5V37.5M16.5 32H27.5'/>",
     .classes = RTTabListClasses,
     .apply = Apply,
     .verify = Verify,
