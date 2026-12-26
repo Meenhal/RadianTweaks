@@ -8,7 +8,15 @@ Unofficial, and not affiliated with Lustral Studio. Needs Apple silicon and macO
 
 1. Install Radian and open it once.
 2. Install Apple's developer tools: `xcode-select --install`
-3. In this folder, run `./install.sh`, then quit and reopen Radian.
+3. Download RadianTweaks and install it:
+
+   ```sh
+   git clone https://github.com/super-original/RadianTweaks.git
+   cd RadianTweaks
+   ./install.sh
+   ```
+
+4. Quit and reopen Radian.
 
 The tweaks are in **Radian > Settings > Tweaks**. If macOS blocks the install, turn on your terminal in **System Settings > Privacy & Security > App Management** and run it again.
 
@@ -44,7 +52,7 @@ Suggesting passkeys while you type in a field, and passkeys in a frame inside an
 
 **Radian** updates like it always does, and the tweaks are in the new version when it opens. If a future Radian can't update with tweaks in it, **Settings > Tweaks** has a button that opens the original to update, then puts the tweaks back.
 
-**RadianTweaks** updates by itself when Radian quits, unless you built it from source. Then it's `git pull && ./install.sh`.
+**RadianTweaks** updates by itself when Radian quits, unless you built it from source. Then it's `git pull && ./install.sh` in the folder you downloaded, so keep that.
 
 ## If something goes wrong
 
