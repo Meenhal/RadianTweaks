@@ -8,6 +8,10 @@ void RTInstallUpdates(void);
 NSString *RTInstalledVersion(void);
 /// The release that's downloaded and waiting, or nil.
 NSString *RTWaitingVersion(void);
+/// Looks for a new release now, and downloads it even if that isn't automatic.
+void RTCheckForUpdate(void);
+/// How that's going, like "Checking…", or nil if there's nothing to say.
+NSString *RTUpdateStatus(void);
 
 /// Lets Radian update itself with tweaks in it. Call it before Radian finishes opening.
 void RTLetRadianUpdate(void);

@@ -69,7 +69,7 @@ The same switches, for your terminal. Changes show up in Radian straight away. I
 
 **Radian** updates like it always does, and the tweaks are in the new version when it opens. If a future Radian can't update with tweaks in it, **Settings > Tweaks** has a button that opens the original to update, then puts the tweaks back.
 
-**RadianTweaks** updates by itself when Radian quits. To turn that off, use **Update RadianTweaks Automatically** in **Settings > Tweaks**.
+**RadianTweaks** updates by itself when Radian quits. To get a new one right away, use **Check for Updates** in **Settings > Tweaks**. To turn automatic updates off, use **Update RadianTweaks Automatically** there.
 
 ## If something goes wrong
 

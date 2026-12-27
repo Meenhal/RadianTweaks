@@ -264,9 +264,11 @@ private struct LinkValue { var page: [String]; var detail: String? = nil }
         guard let version = RTInstalledVersion() else {
             return [Row(id: "version", title: "RadianTweaks", control: .value("Built from source"))]
         }
-        let waiting = RTWaitingVersion()
+        let control: Row.Control = if let status = RTUpdateStatus() { .value(status) }
+            else if let waiting = RTWaitingVersion() { .button("Relaunch for \(waiting)") { RTRelaunchToUpdate() } }
+            else { .button("Check for Updates") { RTCheckForUpdate() } }
         return [
-            Row(id: "version", title: "RadianTweaks", control: waiting.map { .button("Relaunch for \($0)") { RTRelaunchToUpdate() } } ?? .value(version)),
+            Row(id: "version", title: "RadianTweaks \(version)", control: control),
             Row(id: "auto", title: "Update RadianTweaks Automatically", control: .toggle(isOn: RTAutoUpdate()) { RTSetAutoUpdate($0) }),
         ]
     }
