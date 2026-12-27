@@ -34,9 +34,11 @@ static void Finish(NSString *path, NSMutableArray *problems, NSUInteger scenario
     }
     if (!RTPage.isSupported) [problems addObject:@"the Tweaks page doesn't work with this Radian's settings"];
     if (RTSafeMode) [problems addObject:@"safe mode is on"];
+    BOOL compact = NO;
+    for (NSView *spaces in RTViews(RTRadianSpaces)) compact |= RTBool(RTObject(spaces, "state"), "_compact");
     NSDictionary *info = NSBundle.mainBundle.infoDictionary;
     NSDictionary *report = @{ @"radian" : [NSString stringWithFormat:@"%@ (%@)", info[@"CFBundleShortVersionString"], info[@"CFBundleVersion"]],
-                              @"tweaks" : @(RTPatchCount), @"scenarios" : @(scenarios), @"problems" : problems, @"unseen" : unseen };
+                              @"compact" : @(compact), @"tweaks" : @(RTPatchCount), @"scenarios" : @(scenarios), @"problems" : problems, @"unseen" : unseen };
     [[NSJSONSerialization dataWithJSONObject:report options:0 error:nil] writeToFile:path atomically:YES];
 }
 

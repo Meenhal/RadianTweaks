@@ -34,14 +34,7 @@ static CGFloat ToScreen(RTFold *fold, CGFloat middle) { return fold && middle >=
 static CGFloat ToRadian(RTFold *fold, CGFloat middle) { return fold && middle >= fold->top ? fold->height : 0; }
 
 /// macOS asks views the same questions as Radian does, and needs the real answer.
-static BOOL IsRadian(void *caller) {
-    static uintptr_t start;
-    static unsigned long size;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{ start = (uintptr_t)getsectiondata((const void *)_dyld_get_image_header(0), "__TEXT", "__text", &size); });
-    return (uintptr_t)caller - start < size;
-}
-#define CALLED_BY_RADIAN IsRadian(__builtin_return_address(0))
+#define CALLED_BY_RADIAN RT_CALLED_BY_RADIAN
 
 #pragma mark Tabs
 

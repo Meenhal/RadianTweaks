@@ -23,6 +23,7 @@ Class RTClass(const char *name) {
         NSMutableDictionary *found = [NSMutableDictionary dictionary];
         NSRegularExpression *mangled = [NSRegularExpression regularExpressionWithPattern:@"^_TtC6RadianP33_[0-9A-F]{32}[0-9]+(.+)$" options:0 error:nil];
         NSRegularExpression *inside = [NSRegularExpression regularExpressionWithPattern:@"^_TtCC6Radian[0-9]+(.+)P33_[0-9A-F]{32}[0-9]+(.+)$" options:0 error:nil];
+        NSRegularExpression *shared = [NSRegularExpression regularExpressionWithPattern:@"^_TtC[CV]6Radian[0-9]+([A-Za-z]+)[0-9]+([A-Za-z]+)$" options:0 error:nil];
         unsigned count = 0;
         const char **names = objc_copyClassNamesForImage(_dyld_get_image_name(0), &count);
         for (unsigned i = 0; i < count; i++) {
@@ -30,7 +31,7 @@ Class RTClass(const char *name) {
             if ([full hasPrefix:@"Radian."]) shortName = [full substringFromIndex:7];
             NSTextCheckingResult *match = [mangled firstMatchInString:full options:0 range:NSMakeRange(0, full.length)];
             if (match) shortName = [full substringWithRange:[match rangeAtIndex:1]];
-            match = [inside firstMatchInString:full options:0 range:NSMakeRange(0, full.length)];
+            match = [inside firstMatchInString:full options:0 range:NSMakeRange(0, full.length)] ?: [shared firstMatchInString:full options:0 range:NSMakeRange(0, full.length)];
             if (match) shortName = [NSString stringWithFormat:@"%@.%@", [full substringWithRange:[match rangeAtIndex:1]], [full substringWithRange:[match rangeAtIndex:2]]];
             if (shortName && !found[shortName]) found[shortName] = objc_getClass(names[i]);
         }
@@ -85,6 +86,19 @@ id RTObject(id object, const char *name) {
 BOOL RTBool(id object, const char *name) {
     uint8_t *slot = Property(object, name);
     return slot && (*slot & 1);
+}
+
+void RTSetBool(id object, const char *name, BOOL value) {
+    uint8_t *slot = Property(object, name);
+    if (slot) *slot = value;
+}
+
+BOOL RTIsRadian(void *caller) {
+    static uintptr_t start;
+    static unsigned long size;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ start = (uintptr_t)getsectiondata((const void *)_dyld_get_image_header(0), "__TEXT", "__text", &size); });
+    return (uintptr_t)caller - start < size;
 }
 
 static void Collect(NSView *view, Class class, NSMutableArray *found) {

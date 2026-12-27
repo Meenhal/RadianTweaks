@@ -116,6 +116,28 @@ private func elements(_ array: Any?) -> [Any] { array.map { Mirror(reflecting: $
     }
 }
 
+/// The spaces of a normal window. Quicker than looking up everything, so it can be done while they move.
+@objc(RTSpaces) final class Spaces: NSObject {
+    @objc let names: [String]
+    /// Which of those is showing.
+    @objc let active: Int
+
+    @objc(initWithWindow:) init?(_ window: NSWindow) {
+        guard let model = child(window.windowController, "model"), let mode = child(child(model, "request"), "mode"), "\(mode)" == "normal" else { return nil }
+        let all = Self.all(child(model, "host"))
+        guard let active = all.firstIndex(where: { $0.number == raw(child(model, "_activeSpace")) as? Int }) else { return nil }
+        names = all.map(\.name)
+        self.active = active
+    }
+
+    /// The number of the one whose icon is showing. During a swipe that's already the next one.
+    @objc(shownIn:state:) static func shown(in window: NSWindow, state: Any) -> NSNumber? {
+        (raw(child(state, "_previewProfileSpace")) as? Int ?? raw(child(child(window.windowController, "model"), "_activeSpace")) as? Int).map { NSNumber(value: $0) }
+    }
+
+    fileprivate static func all(_ host: Any?) -> [Space] { elements(child(child(child(host, "registry"), "_catalog"), "profiles")).compactMap(Space.init) }
+}
+
 @objc(RTBrowserWindow) final class BrowserWindow: NSObject {
     @objc let window: NSWindow
     @objc let identifier: String
@@ -144,7 +166,7 @@ private func elements(_ array: Any?) -> [Any] { array.map { Mirror(reflecting: $
 
     /// Where Radian keeps its data. A test copy has its own.
     @objc var folder: URL? { child(child(child(host, "registry"), "paths"), "root") as? URL }
-    @objc var spaces: [Space] { elements(child(child(child(host, "registry"), "_catalog"), "profiles")).compactMap(Space.init) }
+    @objc var spaces: [Space] { Spaces.all(host) }
     /// In the order the sidebar has them, with what's in a folder anywhere after it.
     @objc var saved: [SavedItem] { elements(child(isPrivate ? child(model, "_privateSavedCollection") : child(host, "_savedCollection"), "items")).compactMap(SavedItem.init) }
     /// The folders that are open.
