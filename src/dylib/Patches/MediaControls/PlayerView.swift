@@ -2,6 +2,9 @@
 // as it opens. They come in below the name, where the pointer already is.
 import SwiftUI
 
+/// The type behind @State, which is a macro that only comes with Xcode. Apple's Command Line Tools are enough this way.
+private typealias Stored = State
+
 /// Glass changes the colors of labels, and see-through ones flash when they appear. This one stays what it is.
 private struct Ink: ShapeStyle {
     let opacity: Double
@@ -140,7 +143,7 @@ private struct Round: ButtonStyle {
 
     private struct Label: View {
         let configuration: Configuration
-        @State private var isPointed = false
+        @Stored private var isPointed = false
         @Environment(\.isEnabled) private var isEnabled
         var body: some View {
             configuration.label
@@ -160,10 +163,10 @@ private struct Round: ButtonStyle {
 private struct Line: View {
     let text: String
     let isPointed: Bool
-    @State private var width: CGFloat = 0
-    @State private var room: CGFloat = 0
-    @State private var place: CGFloat = 0
-    @State private var isMoving = false
+    @Stored private var width: CGFloat = 0
+    @Stored private var room: CGFloat = 0
+    @Stored private var place: CGFloat = 0
+    @Stored private var isMoving = false
 
     private static let gap: CGFloat = 36, speed: CGFloat = 32
     private var isTooLong: Bool { room > 0 && width > room + 0.5 }
@@ -240,8 +243,8 @@ private struct Volume: View {
     let song: Song
     let state: PlayerState
     let room: CGFloat
-    @State private var isDragged = false
-    @State private var isPointed = false
+    @Stored private var isDragged = false
+    @Stored private var isPointed = false
 
     private var isOpen: Bool { song.isVolumeOpen }
     private var width: CGFloat { max(0, room - Round.size - 4) }
@@ -307,9 +310,9 @@ private struct Bar: View {
 private struct Progress: View {
     let song: Song
     let state: PlayerState
-    @State private var dragged: Double?
-    @State private var width: CGFloat = 1
-    @State private var isPointed = false
+    @Stored private var dragged: Double?
+    @Stored private var width: CGFloat = 1
+    @Stored private var isPointed = false
 
     var body: some View {
         // Nothing has to be drawn again while it's out of sight or paused.
