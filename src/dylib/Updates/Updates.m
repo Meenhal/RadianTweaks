@@ -6,13 +6,13 @@ static NSString *const kAutoUpdate = @"autoUpdate";
 static BOOL sHandedOff;
 static NSString *sNewerRadian;
 static NSDate *sRadianChecked;
-static NSString *sUpdateStatus;
+static RTUpdateStep sUpdateStep;
 
 static NSString *TagIn(NSString *file) { return [NSDictionary dictionaryWithContentsOfFile:RTSupport(file)][@"tag"]; }
 NSString *RTInstalledVersion(void) { return TagIn(@"release.plist"); }
 NSString *RTWaitingVersion(void) { return TagIn(@"staged/RadianTweaks/release.plist"); }
 
-NSString *RTUpdateStatus(void) { return sUpdateStatus; }
+RTUpdateStep RTCurrentUpdateStep(void) { return sUpdateStep; }
 
 NSString *RTNewerRadian(void) { return sNewerRadian; }
 NSDate *RTRadianChecked(void) { return sRadianChecked; }
@@ -73,29 +73,45 @@ static void Download(void) {
     if (RTInstalledVersion() && RTAutoUpdate()) Run(@[ @"self-update" ], ^(NSData *output) { RTPostStateChanged(); });
 }
 
-static void SetUpdateStatus(NSString *status) {
-    sUpdateStatus = status;
+static void SetUpdateStep(RTUpdateStep step) {
+    sUpdateStep = step;
     RTPostStateChanged();
 }
 
-/// Shows how it went for a moment. Then the button is back.
-static void EndUpdateCheck(NSString *result) {
-    SetUpdateStatus(result);
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ SetUpdateStatus(nil); });
+/// Opens like Radian's popups about its own updates: by itself, and without holding up anything else.
+static void ShowResult(NSString *title, NSString *text) {
+    static NSAlert *alert;
+    [alert.window close];
+    alert = [NSAlert new];
+    alert.messageText = title;
+    alert.informativeText = text;
+    NSButton *ok = [alert addButtonWithTitle:@"OK"];
+    ok.target = alert.window;
+    ok.action = @selector(close);
+    [alert layout];
+    [alert.window center];
+    [alert.window makeKeyAndOrderFront:nil];
+    [NSApp activateIgnoringOtherApps:YES];
 }
 
 void RTCheckForUpdate(void) {
-    if (sUpdateStatus) return;
-    SetUpdateStatus(@"Checking…");
+    if (sUpdateStep != RTUpdateStepNone) return;
+    void (^fail)(void) = ^{
+        SetUpdateStep(RTUpdateStepNone);
+        ShowResult(@"Update Error!", @"An error occurred in retrieving update information. Please try again later.");
+    };
+    SetUpdateStep(RTUpdateStepChecking);
     BOOL runs = Check(@"check", ^(NSDictionary *found) {
-        NSString *latest = found[@"latest"];
-        if (![latest isKindOfClass:NSString.class]) return EndUpdateCheck(@"Couldn’t check");
-        if (![found[@"available"] boolValue]) return EndUpdateCheck(@"Up to date");
-        SetUpdateStatus([NSString stringWithFormat:@"Downloading %@…", latest]);
-        BOOL downloads = Run(@[ @"self-update" ], ^(NSData *output) { RTWaitingVersion() ? SetUpdateStatus(nil) : EndUpdateCheck(@"Couldn’t download"); });
-        if (!downloads) EndUpdateCheck(@"Couldn’t download");
+        if (![found[@"latest"] isKindOfClass:NSString.class]) return fail();
+        if (![found[@"available"] boolValue]) {
+            SetUpdateStep(RTUpdateStepNone);
+            return ShowResult(@"You’re up to date!", [NSString stringWithFormat:@"RadianTweaks %@ is currently the newest version available.", RTInstalledVersion()]);
+        }
+        SetUpdateStep(RTUpdateStepDownloading);
+        // Once it's downloaded, the button relaunches.
+        if (!Run(@[ @"self-update" ], ^(NSData *output) { RTWaitingVersion() ? SetUpdateStep(RTUpdateStepNone) : fail(); })) fail();
     });
-    if (!runs) EndUpdateCheck(@"Couldn’t check");
+    if (!runs) fail();
 }
 
 void RTSetAutoUpdate(BOOL on) {

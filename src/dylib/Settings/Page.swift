@@ -264,11 +264,15 @@ private struct LinkValue { var page: [String]; var detail: String? = nil }
         guard let version = RTInstalledVersion() else {
             return [Row(id: "version", title: "RadianTweaks", control: .value("Built from source"))]
         }
-        let control: Row.Control = if let status = RTUpdateStatus() { .value(status) }
-            else if let waiting = RTWaitingVersion() { .button("Relaunch for \(waiting)") { RTRelaunchToUpdate() } }
-            else { .button("Check for Updates") { RTCheckForUpdate() } }
+        // Always a button, like the one in About, so Radian animates its title when that changes.
+        let step = RTCurrentUpdateStep(), control: Row.Control = switch step {
+        case .checking: .button("Checking…") {}
+        case .downloading: .button("Downloading…") {}
+        default: if let waiting = RTWaitingVersion() { .button("Relaunch for \(waiting)") { RTRelaunchToUpdate() } }
+            else { .button("Check Now") { RTCheckForUpdate() } }
+        }
         return [
-            Row(id: "version", title: "RadianTweaks \(version)", control: control),
+            Row(id: "version", title: "RadianTweaks \(version)", isEnabled: step == .none, control: control),
             Row(id: "auto", title: "Update RadianTweaks Automatically", control: .toggle(isOn: RTAutoUpdate()) { RTSetAutoUpdate($0) }),
         ]
     }

@@ -3,7 +3,7 @@
 # Opens Settings in the test copy, presses each step by name, then saves build/test/<name>.png
 # (Settings), <name>-browser.png and <name>.txt (every view).
 #   shot:<file>     saves build/test/<file>.png at that point; shot:browser<file> of the browser window,
-#                   shot:other<file> of the other one
+#                   shot:other<file> of the other one, shot:popup<file> of an alert
 #   point:<x>,<y>   puts the pointer there in the browser window, for its views
 #   list:<points>   scrolls the tabs; wheel:<x>,<y>,<points> scrolls with two fingers there
 #   js:<script>     runs a script in every tab; wait:<seconds>
