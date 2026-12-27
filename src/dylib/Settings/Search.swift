@@ -263,5 +263,6 @@ import AppKit
         "privacy/filterLists": "adblock ads ublock easylist", "privacy/https": "secure security", "privacy/clearHistory": "erase remove automatically",
         "privacy/deleteHistory": "erase clear remove data cache cookies", "extensions": "addons plugins", "shortcuts": "keyboard hotkeys keys",
         "radian": "version", "radian/updates": "upgrade version", "radian/releaseTrack": "beta nightly channel updates", "radian/reset": "erase start over",
+        "radianTweaks/remove": "uninstall delete",
     ]
 }

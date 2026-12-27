@@ -65,6 +65,12 @@ static NSString *digestOf(NSString *path) {
     return text;
 }
 
+static BOOL isComplete(NSString *folder) {
+    for (NSArray<NSString *> *file in files())
+        if (!exists([folder stringByAppendingPathComponent:file[0]])) return fail(@"This RadianTweaks release has no %@.", file[0]);
+    return YES;
+}
+
 static BOOL download(NSDictionary *latest, NSString *work) {
     NSString *zip = [work stringByAppendingPathComponent:kZip], *output, *tag = latest[@"tag"];
     NSString *contents = [work stringByAppendingPathComponent:@"contents"];
@@ -75,10 +81,10 @@ static BOOL download(NSDictionary *latest, NSString *work) {
     if (!makeFolder(contents) || !check(@[ @"/usr/bin/ditto", @"-x", @"-k", zip, contents ])) return NO;
     removeQuarantine(contents);
     if (![latest writeToURL:[NSURL fileURLWithPath:[contents stringByAppendingPathComponent:kInfo]] error:nil]) return fail(@"Can't write to %@.", contents);
-    for (NSArray<NSString *> *file in files())
-        if (!exists([contents stringByAppendingPathComponent:file[0]])) return fail(@"RadianTweaks %@ has no %@.", tag, file[0]);
-    return removeItem(inHome(kStaged)) && moveFile(contents, inHome(kStaged));
+    return isComplete(contents) && removeItem(inHome(kStaged)) && moveFile(contents, inHome(kStaged));
 }
+
+BOOL takeRelease(NSString *folder) { return isComplete(folder) && copyItem(folder, inHome(kStaged)); }
 
 BOOL stageRelease(void) {
     if (!installedRelease()) return say(@"RadianTweaks was built from source. Update it with git pull, then ./install.sh.");

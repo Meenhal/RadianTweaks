@@ -83,6 +83,7 @@ static void HandOff(NSArray<NSString *> *arguments) {
 
 void RTRelaunchToUpdate(void) { HandOff(@[ @"apply" ]); }
 void RTUpdateRadian(void) { HandOff(@[ @"update-radian" ]); }
+void RTRemoveTweaks(void) { HandOff(@[ @"uninstall", @"--purge" ]); }
 
 void RTInstallUpdates(void) {
     RTLetRadianUpdate();

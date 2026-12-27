@@ -9,7 +9,7 @@ import Observation
 struct Row {
     enum Control {
         case toggle(isOn: Bool, set: (Bool) -> Void)
-        case button(String, action: () -> Void)
+        case button(String, isDestructive: Bool = false, action: () -> Void)
         case value(String)
         case link([String])
         case credit(String, image: String, url: String)
@@ -123,6 +123,12 @@ private struct LinkValue { var page: [String]; var detail: String? = nil }
         })
     }
 
+    /// Goes to the Tweaks page.
+    @objc(showIn:) static func show(in controller: NSObject) {
+        open([path], in: controller)
+        update()
+    }
+
     /// Has Radian work out again what its settings show.
     static func update() { changes.count += 1 }
 
@@ -194,7 +200,7 @@ private struct LinkValue { var page: [String]; var detail: String? = nil }
         setIcon(row.icon, of: value)
         switch row.control {
         case .toggle(let isOn, let set): control.set(case: "toggle", ToggleValue(isOn: isOn, set: set))
-        case .button(let title, let action): control.set(case: "button", ButtonValue(title: title, action: action))
+        case .button(let title, let isDestructive, let action): control.set(case: "button", ButtonValue(title: title, destructive: isDestructive, action: action))
         case .value(let text): control.set(case: "value", text)
         case .link(let page): control.set(case: "link", LinkValue(page: page))
         case .credit(let text, let image, let url):
@@ -205,7 +211,19 @@ private struct LinkValue { var page: [String]; var detail: String? = nil }
         return value
     }
 
-    private static var cards: [Card] { tweaks + (hasCredits ? [thanks] : []) }
+    private static var cards: [Card] { tweaks + [removal] + (hasCredits ? [thanks] : []) }
+
+    private static let removal = Card(id: "remove", rows: [Row(id: "remove", title: "Remove RadianTweaks", control: .button("Remove…", isDestructive: true, action: confirmRemoval))])
+
+    private static func confirmRemoval() {
+        guard let window = RTViews(RTRadianSettingsSidebar).first?.window else { return }
+        let alert = NSAlert()
+        alert.messageText = "Remove RadianTweaks?"
+        alert.informativeText = "Radian closes and opens again without tweaks. Your choices on this page are deleted."
+        alert.addButton(withTitle: "Remove").hasDestructiveAction = true
+        alert.addButton(withTitle: "Cancel")
+        alert.beginSheetModal(for: window) { if $0 == .alertFirstButtonReturn { RTRemoveTweaks() } }
+    }
 
     private static let thanks = Card(id: "thanks", header: "Special Thanks", rows: [
         // Radian has Dia's logo for importing from it.

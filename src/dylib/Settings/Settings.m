@@ -102,7 +102,37 @@ static void KeyDown(NSWindow *self, SEL _cmd, NSEvent *event) {
     ((void (*)(id, SEL, NSEvent *))sKeyDown)(self, _cmd, event);
 }
 
+static NSWindow *SettingsWindow(void) {
+    for (NSWindow *window in NSApp.windows) if (window.visible && [window isKindOfClass:RTClass(RTRadianSettingsWindow)]) return window;
+    return nil;
+}
+
+static void ChooseSettings(void) {
+    for (NSMenuItem *top in NSApp.mainMenu.itemArray) {
+        [top.submenu update];
+        for (NSMenuItem *item in top.submenu.itemArray)
+            if (item.enabled && [item.keyEquivalent isEqual:@","]) return [top.submenu performActionForItemAtIndex:[top.submenu indexOfItem:item]];
+    }
+}
+
+/// radianpatch asks for this after installing, so people see where the tweaks are. If Radian isn't ready in a minute,
+/// because it wants an access code first, it's for the next time.
+static void ShowTweaksOnce(void) {
+    static NSString *const kShow = @"showTweaks";
+    if (![RTDefaults() boolForKey:kShow]) return;
+    __block int left = 120;
+    [NSTimer scheduledTimerWithTimeInterval:0.5 repeats:YES block:^(NSTimer *timer) {
+        NSWindow *window = SettingsWindow();
+        if (window) {
+            [RTPage showIn:window.windowController];
+            [RTDefaults() removeObjectForKey:kShow];
+        } else ChooseSettings();
+        if (window || !--left) [timer invalidate];
+    }];
+}
+
 void RTInstallSettings(void) {
     if (!RTPage.isSupported || !Install()) return RTLog(@"Radian's settings changed, so there is no Tweaks page");
+    [NSNotificationCenter.defaultCenter addObserverForName:NSApplicationDidFinishLaunchingNotification object:nil queue:nil usingBlock:^(NSNotification *note) { ShowTweaksOnce(); }];
     sKeyDown = RTHook(RTRadianSettingsWindow, @selector(keyDown:), (IMP)KeyDown);
 }

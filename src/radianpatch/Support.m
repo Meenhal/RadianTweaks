@@ -201,7 +201,7 @@ BOOL quitRadian(void) {
     if (!pid) return YES;
     NSRunningApplication *app = [NSRunningApplication runningApplicationWithProcessIdentifier:pid];
     if (!app || ![app terminate]) kill(pid, SIGTERM);
-    return waitForQuit(pid, 60) || fail(@"Radian didn't quit, so nothing was changed. Quit it, then try again.");
+    return waitForQuit(pid, 60) || fail(@"Radian didn't quit. Quit it yourself, then try again.");
 }
 
 BOOL openRadian(void) {

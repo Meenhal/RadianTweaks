@@ -32,16 +32,4 @@ put build/radian bin/radian
 rm -rf "$home/release.plist" "$home/staged"  # this is a build from source now
 xattr -dr com.apple.quarantine "$home" 2>/dev/null || true
 
-if [ -n "${RADIANTWEAKS_LINK_DIR:-}" ]; then links=$RADIANTWEAKS_LINK_DIR
-elif [ -w /opt/homebrew/bin ]; then links=/opt/homebrew/bin
-else links="$HOME/.local/bin"; fi
-mkdir -p "$links"
-for name in radian ${command:+radiantweaks}; do
-    # Another program can have a radian command.
-    other=$(command -v $name || true)
-    if [ -n "$other" ] && [ "$(realpath "$other")" != "$(realpath "$home/bin/$name")" ]; then echo "Kept your own $name command, $other. The one from RadianTweaks is $home/bin/$name."
-    elif [ -L "$links/$name" ] || [ ! -e "$links/$name" ]; then ln -sfh "$home/bin/$name" "$links/$name"; fi
-done
-case ":$PATH:" in *":$links:"*) ;; *) echo "Add $links to your PATH to run radian${command:+ and radiantweaks}." ;; esac
-
 "$home/bin/radianpatch" install

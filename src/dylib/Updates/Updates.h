@@ -30,3 +30,5 @@ void RTSetAutoUpdate(BOOL on);
 void RTRelaunchToUpdate(void);
 /// Quits Radian and opens the original, which checks for updates. The tweaks come back once it's the newest.
 void RTUpdateRadian(void);
+/// Quits Radian, puts the original back, deletes RadianTweaks and opens Radian again.
+void RTRemoveTweaks(void);

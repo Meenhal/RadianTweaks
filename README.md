@@ -7,20 +7,20 @@ Unofficial, and not affiliated with Lustral Studio. Needs Apple silicon and macO
 ## Install
 
 1. Install Radian and open it once.
-2. Install Apple's developer tools: `xcode-select --install`
-3. Download RadianTweaks and install it:
+2. Open **Terminal** (press ⌘Space and type its name), paste this and press Return:
 
    ```sh
-   git clone https://github.com/super-original/RadianTweaks.git
-   cd RadianTweaks
-   ./install.sh
+   curl -fsSL https://raw.githubusercontent.com/super-original/RadianTweaks/main/get.sh | sh
    ```
 
-4. Quit and reopen Radian.
+Radian closes and opens again on its new Tweaks page, in **Radian > Settings > Tweaks**. Every tweak starts off.
 
-The tweaks are in **Radian > Settings > Tweaks**. If macOS blocks the install, turn on your terminal in **System Settings > Privacy & Security > App Management** and run it again.
+macOS can stop you at two points:
 
-Every tweak starts off.
+- **“Possible malware, Paste blocked”** comes up for any command if you don't use Terminal much. It's a good warning to take seriously: [this is what the command runs](get.sh). If you trust it, choose **Paste Anyway**.
+- **Terminal would like to modify apps on your Mac.** Allow it, since that's how the tweaks get into Radian. If you said no, turn Terminal on in **System Settings > Privacy & Security > App Management**.
+
+To remove everything, choose **Remove** at the bottom of the Tweaks page.
 
 ## Passkeys
 
@@ -52,7 +52,7 @@ While it's on, any program running as you can see and change every page you're s
 
 ## The `radiantweaks` command
 
-`install.sh` also adds this if you have [Rust](https://rustup.rs). Changes show up in Radian straight away.
+The same switches, for your terminal. Changes show up in Radian straight away. If it isn't found, add `~/.local/bin` to your `PATH`.
 
 | Command | What it does |
 |---|---|
@@ -69,13 +69,27 @@ While it's on, any program running as you can see and change every page you're s
 
 **Radian** updates like it always does, and the tweaks are in the new version when it opens. If a future Radian can't update with tweaks in it, **Settings > Tweaks** has a button that opens the original to update, then puts the tweaks back.
 
-**RadianTweaks** updates by itself when Radian quits, unless you built it from source. Then it's `git pull && ./install.sh` in the folder you downloaded, so keep that.
+**RadianTweaks** updates by itself when Radian quits. To turn that off, use **Update RadianTweaks Automatically** in **Settings > Tweaks**.
 
 ## If something goes wrong
 
 If Radian crashes twice in a row, the next launch has every tweak off. Turn them back on in **Settings > Tweaks**. If it still crashes, RadianTweaks leaves itself out completely.
 
 If an update changes something a tweak needs, that tweak turns itself off and says so in Settings.
+
+If the Tweaks page is gone, run the line from [Install](#install) again. Your choices are kept.
+
+## Building it yourself
+
+This needs Apple's developer tools (`xcode-select --install`), and [Rust](https://rustup.rs) for the `radiantweaks` command:
+
+```sh
+git clone https://github.com/super-original/RadianTweaks.git
+cd RadianTweaks
+./install.sh
+```
+
+Then quit and reopen Radian. It doesn't update by itself this way: run `git pull && ./install.sh` in that folder, or the line from [Install](#install) to switch to releases.
 
 ## What it changes
 

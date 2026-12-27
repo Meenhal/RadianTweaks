@@ -2,7 +2,7 @@
 # Tests radianpatch on a stand-in for Radian: a small signed app with a Sparkle framework that
 # does nothing. Never touches the real one. Each part has its own folder, so make check runs them
 # at the same time.
-#   tests/radianpatch.sh install|releases|check-radian|update-radian
+#   tests/radianpatch.sh install|setup|releases|check-radian|update-radian
 set -uo pipefail
 cd "${0:A:h}/.."
 work=$(mktemp -d); work=${work:A}
@@ -91,6 +91,28 @@ install)
   echo x >>$RADIANPATCH_APP/Contents/Frameworks/Sparkle.framework/Versions/B/Resources/Info.plist
   ok "refuses a Radian someone else changed" '! $patch install 2>/dev/null && [[ $(value patched) == false ]]'
   ;;
+setup)
+  close; rm -rf $RADIANPATCH_HOME; release v1
+  get() { sh get.sh </dev/null >$work/get.txt 2>&1; }
+  xattr -w com.apple.quarantine '0081;00000000;Test;' $RADIANPATCH_APP
+  (sleep 2; xattr -d com.apple.quarantine $RADIANPATCH_APP) &
+  ok "one line installs it, after opening a new Radian" 'get && [[ $(value installed) == v1 && $(value patched) == true && $(value open) == true ]] && grep -q "first time" $work/get.txt'
+  sleep 0.5
+  ok "Radian opens with it, and shows the Tweaks page" '[[ $(cat $LOADED) == v1 && $(defaults read $RADIANTWEAKS_DOMAIN showTweaks) == 1 ]]'
+  ok "the commands are linked" '[[ $(readlink $RADIANTWEAKS_LINK_DIR/radian) == $RADIANPATCH_HOME/bin/radian ]]'
+
+  $patch uninstall --purge >/dev/null
+  chflags uchg $RADIANPATCH_APP/Contents/Frameworks  # refuses changes with the same error as macOS
+  get & sleep 3
+  ok "it waits while macOS doesn't allow it" 'kill -0 $! && grep -q "App Management" $work/get.txt && [[ $(value patched) == false ]]'
+  chflags nouchg $RADIANPATCH_APP/Contents/Frameworks; wait $!
+  ok "and goes on by itself" '[[ $(value patched) == true ]]'
+
+  release v2
+  ok "doing it again updates it" 'get && [[ $(value installed) == v2 && $(value patched) == true ]]'
+  echo x >>$work/releases/download/v2/RadianTweaks.zip
+  ok "a damaged download changes nothing" '! get && grep -q damaged $work/get.txt && [[ $(value installed) == v2 && $(value open) == true ]]'
+  ;;
 releases)
   $patch install >/dev/null; release v2
   ok "a source build isn't offered releases" '[[ $(value available check) == false ]] && $patch self-update >/dev/null && [[ ! -e $RADIANPATCH_HOME/staged/RadianTweaks ]]'
@@ -144,6 +166,6 @@ update-radian)
   wait $update; sleep 0.5
   ok "tweaks come back in the new Radian" "$back && [[ \$(value radian) == '2.0 (20)' ]]"
   ;;
-*) echo "usage: tests/radianpatch.sh install|releases|check-radian|update-radian" >&2; exit 2 ;;
+*) echo "usage: tests/radianpatch.sh install|setup|releases|check-radian|update-radian" >&2; exit 2 ;;
 esac
 exit $failed

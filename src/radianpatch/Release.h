@@ -11,5 +11,7 @@ NSDictionary *latestRelease(NSString **problem);
 BOOL isNewRelease(NSDictionary *latest);
 /// Downloads the latest release, if it's new.
 BOOL stageRelease(void);
+/// Takes one from a folder, which has to have all of its files.
+BOOL takeRelease(NSString *folder);
 /// Puts a downloaded release in place. Radian loads it the next time it opens.
 BOOL applyRelease(void);

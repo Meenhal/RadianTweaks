@@ -308,7 +308,7 @@ __attribute__((constructor)) static void Inspect(void) {
             [window sendEvent:[NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:NSEventModifierFlagFunction | NSEventModifierFlagNumericPad
                 timestamp:NSProcessInfo.processInfo.systemUptime windowNumber:window.windowNumber context:nil characters:text charactersIgnoringModifiers:text
                 isARepeat:NO keyCode:key == NSUpArrowFunctionKey ? 126 : 125]];
-        } else if (!Press(window.contentView, names.firstObject)) [problems appendFormat:@"RT: nothing called %@\n", names.firstObject];
+        } else if (!Press((window.attachedSheet ?: window).contentView, names.firstObject)) [problems appendFormat:@"RT: nothing called %@\n", names.firstObject];
         wait = [names.firstObject hasPrefix:@"open:"] ? 7 : [names.firstObject hasPrefix:@"film:"] || [names.firstObject hasPrefix:@"drag:"] ? 5 : 2;
         [names removeObjectAtIndex:0];
     }];
