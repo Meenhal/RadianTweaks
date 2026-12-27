@@ -20,6 +20,8 @@
 #define RTRadianSettingsScroll "SettingsScrollView"
 #define RTRadianSettingsPage "SettingsPageView"
 #define RTRadianSettingsSection "SettingsSectionView"
+// Pops the video out when you switch apps.
+#define RTRadianVideoPopOut "AppSwitchPictureInPicture"
 // A tab's side of the browser engine.
 #define RTRadianSession "CEFSession"
 // Its name for a value its views read.

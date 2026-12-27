@@ -290,6 +290,7 @@ __attribute__((constructor)) static void Inspect(void) {
             if (tries > 20) [problems appendFormat:@"RT: can't choose %@\n", names.firstObject];
             tries = 0;
         }
+        else if ([names.firstObject hasPrefix:@"app:"]) RTLeaveApp([names.firstObject isEqual:@"app:leave"]);
         else if ([names.firstObject hasPrefix:@"open:"])
             for (NSString *url in [[names.firstObject substringFromIndex:5] componentsSeparatedByString:@" "]) [NSApp.delegate application:NSApp openURLs:@[ [NSURL URLWithString:url] ]];
         else if ([names.firstObject hasPrefix:@"scroll:"]) Scroll(window.contentView, [[names.firstObject substringFromIndex:7] doubleValue]);
