@@ -14,14 +14,17 @@ struct PlayerView: View {
 
     // MARK: Sizes
 
-    private static let bar: CGFloat = 28, buttons: CGFloat = 40
+    private static let bar: CGFloat = 28, buttons: CGFloat = 2 + Round.size + edge
+    /// Between the volume button and the card, whose corners go around it. They're as round as Compact's buttons below.
+    private static let edge: CGFloat = 4
+    static let corner = Round.size / 2 + edge
     static let tallest = PlayerCard.small + bar + buttons
 
     static func height(of song: Song) -> CGFloat { PlayerCard.small + (song.length > 0 ? bar : 0) + buttons }
 
     private var isOpen: Bool { state.isOpen }
     private var height: CGFloat { isOpen ? Self.height(of: song) : PlayerCard.small }
-    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 14, style: .continuous) }
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: Self.corner, style: .circular) }
 
     var body: some View {
         card
@@ -36,12 +39,12 @@ struct PlayerView: View {
     private var card: some View {
         VStack(spacing: 0) {
             Button { Player.openTab() } label: {
-                HStack(spacing: 8) {
+                HStack(spacing: Artwork.edge) {
                     Artwork(image: song.artwork)
                     texts
                         .frame(height: 32)
                 }
-                .padding(.leading, 8)
+                .padding(.leading, Artwork.edge)
                 .padding(.trailing, 6)
                 .frame(height: PlayerCard.small)
                 .contentShape(.rect)
@@ -68,7 +71,7 @@ struct PlayerView: View {
                     .frame(height: Self.bar)
                     .transition(.opacity)
             }
-            HStack(spacing: 9) {
+            HStack(spacing: 11) {
                 side(forward: false)
                 button(song.isPlaying ? "pause.fill" : "play.fill", song.isPlaying ? "Pause" : "Play", size: 15) { Player.toggle() }
                 side(forward: true)
@@ -80,8 +83,8 @@ struct PlayerView: View {
             .allowsHitTesting(!song.isVolumeOpen)
             .accessibilityHidden(song.isVolumeOpen)
             .frame(maxWidth: .infinity)
-            // In line with the bar above.
-            .overlay(alignment: .leading) { Volume(song: song, state: state, room: state.width - 14).padding(.leading, 4) }
+            // Its icon is in line with the bar above.
+            .overlay(alignment: .leading) { Volume(song: song, state: state, room: state.width - 10 - Self.edge).padding(.leading, Self.edge) }
             .padding(.top, 2)
             .frame(height: Self.buttons, alignment: .top)
         }
@@ -132,6 +135,7 @@ private struct Dim: ButtonStyle {
 }
 
 private struct Round: ButtonStyle {
+    static let size: CGFloat = 28
     func makeBody(configuration: Configuration) -> some View { Label(configuration: configuration) }
 
     private struct Label: View {
@@ -141,7 +145,7 @@ private struct Round: ButtonStyle {
         var body: some View {
             configuration.label
                 .opacity(isEnabled ? 1 : 0.3)
-                .frame(width: 30, height: 30)
+                .frame(width: Round.size, height: Round.size)
                 .background(Ink(opacity: configuration.isPressed ? 0.16 : isPointed && isEnabled ? 0.1 : 0), in: .circle)
                 .contentShape(.circle)
                 .scaleEffect(configuration.isPressed && !Motion.isReduced ? 0.88 : 1)
@@ -207,6 +211,8 @@ private struct Line: View {
 }
 
 private struct Artwork: View {
+    static let edge: CGFloat = 8
+    private static let corner = PlayerView.corner - edge
     let image: NSImage?
     var body: some View {
         ZStack {
@@ -221,8 +227,8 @@ private struct Artwork: View {
             }
         }
         .frame(width: 32, height: 32)
-        .clipShape(.rect(cornerRadius: 7, style: .continuous))
-        .overlay { RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(Ink(opacity: 0.1), lineWidth: 0.5) }
+        .clipShape(.rect(cornerRadius: Self.corner, style: .circular))
+        .overlay { RoundedRectangle(cornerRadius: Self.corner, style: .circular).strokeBorder(Ink(opacity: 0.1), lineWidth: 0.5) }
         .animation(.easeInOut(duration: 0.3), value: image.map(ObjectIdentifier.init))
         .allowsHitTesting(false)
         .accessibilityHidden(true)
@@ -238,7 +244,7 @@ private struct Volume: View {
     @State private var isPointed = false
 
     private var isOpen: Bool { song.isVolumeOpen }
-    private var width: CGFloat { max(0, room - 34) }
+    private var width: CGFloat { max(0, room - Round.size - 4) }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -252,7 +258,7 @@ private struct Volume: View {
             .disabled(!song.hasVolume)
             .accessibilityLabel(song.volume == 0 ? "Unmute" : "Mute")
             Bar(part: song.volume, isThick: true, animation: isDragged ? nil : .easeOut(duration: 0.12))
-                .frame(width: isOpen ? width : 0, height: 30)
+                .frame(width: isOpen ? width : 0, height: Round.size)
                 .opacity(isOpen ? 1 : 0)
                 .padding(.leading, isOpen ? 4 : 0)
                 .contentShape(.rect)
@@ -271,7 +277,7 @@ private struct Volume: View {
                 .accessibilityValue("\(Int((song.volume * 100).rounded()))%")
                 .accessibilityAdjustableAction { Player.turnVolume(by: $0 == .increment ? 0.05 : -0.05) }
         }
-        .frame(width: isOpen ? room : 30, height: 30, alignment: .leading)
+        .frame(width: isOpen ? room : Round.size, height: Round.size, alignment: .leading)
         .contentShape(.rect)
         .onHover {
             isPointed = $0
