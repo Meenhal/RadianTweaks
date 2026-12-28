@@ -285,15 +285,16 @@ private struct LinkValue { var page: [String]; var detail: String? = nil }
             return [Row(id: "version", title: "Version", control: .value("Built from source"))]
         }
         // Always a button, like the one in About, so Radian animates its title when that changes.
-        let step = RTCurrentUpdateStep(), control: Row.Control = switch step {
+        let step = RTCurrentUpdateStep(), waiting = RTWaitingVersion(), control: Row.Control = switch step {
         case .checking: .button("Checking…") {}
         case .downloading: .button("Downloading…") {}
-        default: if let waiting = RTWaitingVersion() { .button("Relaunch for \(waiting)") { RTRelaunchToUpdate() } }
+        default: if let waiting { .button("Relaunch for \(waiting)") { RTRelaunchToUpdate() } }
             else { .button("Check Now") { RTCheckForUpdate() } }
         }
+        let isAvailable = waiting != nil || step == .downloading
         return [
             Row(id: "version", title: "Version", control: .value(version.hasPrefix("v") ? String(version.dropFirst()) : version)),
-            Row(id: "update", title: "Latest Update", isEnabled: step == .none, symbol: "updateLatest", control: control),
+            Row(id: "update", title: isAvailable ? "Update Available" : "Latest Update", isEnabled: step == .none, symbol: isAvailable ? "update" : "updateLatest", control: control),
             Row(id: "auto", title: "Update RadianTweaks Automatically", control: .toggle(isOn: RTAutoUpdate()) { RTSetAutoUpdate($0) }),
         ]
     }
