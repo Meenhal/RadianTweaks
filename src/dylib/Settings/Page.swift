@@ -242,9 +242,12 @@ private struct LinkValue { var page: [String]; var detail: String? = nil }
         alert.beginSheetModal(for: window) { if $0 == .alertFirstButtonReturn { RTRemoveTweaks() } }
     }
 
+    /// Settings.m finds the row by this.
+    @objc static let creditTitle = "DiaTweaks"
+
     private static let thanks = Card(id: "thanks", header: "Special Thanks", rows: [
         // Radian has Dia's logo for importing from it.
-        Row(id: "diaTweaks", title: "DiaTweaks", control: .credit("JaceThings’ tweaks for Dia inspired these.", image: "Onboarding/Dia", url: "https://github.com/JaceThings/DiaTweaks")),
+        Row(id: "diaTweaks", title: creditTitle, control: .credit("JaceThings’ tweaks for Dia inspired these.", image: "Onboarding/Dia", url: "https://github.com/JaceThings/DiaTweaks")),
     ])
 
     private static var tweaks: [Card] {
