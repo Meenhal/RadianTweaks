@@ -16,10 +16,14 @@
 typedef struct { uint64_t words[4]; } Preferences;
 typedef SWIFT Preferences (*Read)(CONTEXT void *context);
 
-static Read sRead;
+// The views that are asking. It can be more than one: Radian can save a preference meanwhile, which makes them all ask again.
+typedef struct Asking { void *context; Read read; struct Asking *before; } Asking;
+static Asking *sAsking;
 
 static SWIFT Preferences ReadWithoutBar(CONTEXT void *context) {
-    Preferences preferences = sRead(context);
+    Asking *asking = sAsking;
+    while (asking->context != context) asking = asking->before;
+    Preferences preferences = asking->read(context);
     ((uint8_t *)&preferences)[RTShellPreferences.savedTabsBar] = NO;
     return preferences;
 }
@@ -32,12 +36,14 @@ static void Install(RTPatch *patch) {
     ptrdiff_t place = ivar_getOffset(class_getInstanceVariable(RTClass(RTRadianShell), "readPreferences"));
     __block void (*changed)(id, SEL);
     changed = (void *)RTHook(RTRadianShell, @selector(defaultsChanged), imp_implementationWithBlock(^(NSView *shell) {
-        if (!patch->on) return changed(shell, @selector(defaultsChanged));
-        Read *read = (Read *)((char *)(__bridge void *)shell + place);
-        sRead = *read;
-        *read = ReadWithoutBar;
+        struct { Read read; void *context; } *function = (void *)((char *)(__bridge void *)shell + place);
+        if (!patch->on || function->read == ReadWithoutBar) return changed(shell, @selector(defaultsChanged));
+        Asking asking = { function->context, function->read, sAsking };
+        sAsking = &asking;
+        function->read = ReadWithoutBar;
         changed(shell, @selector(defaultsChanged));
-        *read = sRead;
+        function->read = asking.read;
+        sAsking = asking.before;
     }));
     // A new window has already read them by itself.
     __block void (*moved)(id, SEL);
