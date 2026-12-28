@@ -45,11 +45,15 @@ static void Install(RTPatch *patch) {
         function->read = asking.read;
         sAsking = asking.before;
     }));
-    // A new window has already read them by itself.
+    // A new window has already read them by itself. Without the animation, it opens without the bar.
     __block void (*moved)(id, SEL);
     moved = (void *)RTHook(RTRadianShell, @selector(viewDidMoveToWindow), imp_implementationWithBlock(^(NSView *shell) {
         moved(shell, @selector(viewDidMoveToWindow));
-        if (patch->on && shell.window) [shell defaultsChanged];
+        if (!patch->on || !shell.window) return;
+        BOOL still = RTBool(shell, "reducesMotion");
+        RTSetBool(shell, "reducesMotion", YES);
+        [shell defaultsChanged];
+        RTSetBool(shell, "reducesMotion", still);
     }));
 }
 
@@ -67,7 +71,7 @@ RT_PATCH(HideSavedTabsBar) {
     .key = @"hideSavedTabsBar",
     .order = 17,
     .title = @"Hide Saved Tabs Bar",
-    .detail = @"For Simple mode with horizontal tabs.",
+    .detail = @"For when the sidebar is hidden in Simple mode with the Command Bar on.",
     .section = @"Sidebar",
     .color = RTColorBlue,
     .glyph = @"<path clip-path='url(#slash)' opacity='0.6' fill='white' d='M15.5 10H28.5C30 10 31 11 31 12.5V33.5L22 27L13 33.5V12.5C13 11 14 10 15.5 10Z'/><path d='M9.5 9.5L34.5 34.5'/>",
